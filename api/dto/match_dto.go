@@ -7,7 +7,7 @@ import (
 type CreateMatchRequest struct {
 	Status     string    `json:"status" binding:"required,oneof=scheduled in_progress completed postponed cancelled"`
 	Kickoff    time.Time `json:"kickoff" binding:"required"`
-	Location   string    `json:"location" binding:"required,max=35"`
+	Location   string    `json:"location" binding:"max=35"`
 	HomeGoals  uint8     `json:"home_goals"`
 	AwayGoals  uint8     `json:"away_goals"`
 	HomeTeamID uint64    `json:"home_team_id" binding:"required"`

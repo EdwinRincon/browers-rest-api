@@ -181,11 +181,11 @@ func (s *seeder) seedRoles() error {
 
 func (s *seeder) seedTeams() error {
 	s.teams = []model.Team{
-		{FullName: "Browers FC", ShortName: "BRO", IsClub: true, PrimaryColor: "#C8102E", SecondaryColor: "#FFFFFF"},
-		{FullName: "Atlético Ribera", ShortName: "RIB", PrimaryColor: "#0033A0", SecondaryColor: "#FFD100"},
-		{FullName: "Deportivo Norte", ShortName: "NOR", PrimaryColor: "#00843D", SecondaryColor: "#FFFFFF"},
-		{FullName: "Unión Costera", ShortName: "COS", PrimaryColor: "#FFB81C", SecondaryColor: "#000000"},
-		{FullName: "Real Montaña", ShortName: "MON", PrimaryColor: "#582C83", SecondaryColor: "#CCCCCC"},
+		{FullName: "Browers FC", ShortName: "BRO", IsClub: true},
+		{FullName: "Atlético Ribera", ShortName: "RIB"},
+		{FullName: "Deportivo Norte", ShortName: "NOR"},
+		{FullName: "Unión Costera", ShortName: "COS"},
+		{FullName: "Real Montaña", ShortName: "MON"},
 	}
 	for i := range s.teams {
 		s.teams[i].Shield = imageURL("shields", strings.ToLower(s.teams[i].ShortName))

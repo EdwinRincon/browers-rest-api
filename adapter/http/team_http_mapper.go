@@ -20,14 +20,12 @@ func (m *TeamHTTPMapper) DTOToDomain(dto *dto.CreateTeamRequest) *domain.Team {
 	}
 
 	return &domain.Team{
-		FullName:       dto.FullName,
-		ShortName:      dto.ShortName,
-		PrimaryColor:   dto.PrimaryColor,
-		SecondaryColor: dto.SecondaryColor,
-		Shield:         dto.Shield,
-		IsClub:         dto.IsClub,
-		CreatedAt:      time.Now(),
-		UpdatedAt:      time.Now(),
+		FullName:  dto.FullName,
+		ShortName: dto.ShortName,
+		Shield:    dto.Shield,
+		IsClub:    dto.IsClub,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
 	}
 }
 
@@ -45,12 +43,6 @@ func (m *TeamHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateTeamRequest, existing 
 	if dto.ShortName != nil {
 		team.ShortName = *dto.ShortName
 	}
-	if dto.PrimaryColor != nil {
-		team.PrimaryColor = *dto.PrimaryColor
-	}
-	if dto.SecondaryColor != nil {
-		team.SecondaryColor = *dto.SecondaryColor
-	}
 	if dto.Shield != nil {
 		team.Shield = *dto.Shield
 	}
@@ -67,15 +59,13 @@ func (m *TeamHTTPMapper) DomainToDTO(entity *domain.Team) *dto.TeamResponse {
 	}
 
 	return &dto.TeamResponse{
-		ID:             entity.ID,
-		FullName:       entity.FullName,
-		ShortName:      entity.ShortName,
-		PrimaryColor:   entity.PrimaryColor,
-		SecondaryColor: entity.SecondaryColor,
-		Shield:         entity.Shield,
-		IsClub:         entity.IsClub,
-		CreatedAt:      entity.CreatedAt,
-		UpdatedAt:      entity.UpdatedAt,
+		ID:        entity.ID,
+		FullName:  entity.FullName,
+		ShortName: entity.ShortName,
+		Shield:    entity.Shield,
+		IsClub:    entity.IsClub,
+		CreatedAt: entity.CreatedAt,
+		UpdatedAt: entity.UpdatedAt,
 	}
 }
 
@@ -103,5 +93,6 @@ func (m *TeamHTTPMapper) DomainToShortDTO(entity *domain.Team) *dto.TeamShort {
 		ID:        entity.ID,
 		FullName:  entity.FullName,
 		ShortName: entity.ShortName,
+		IsClub:    entity.IsClub,
 	}
 }

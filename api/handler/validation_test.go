@@ -14,7 +14,7 @@ import (
 type storedTeam struct{ domain.TeamRepository }
 
 func (storedTeam) GetTeamByID(context.Context, uint64) (*domain.Team, error) {
-	return &domain.Team{ID: 1, FullName: "Browers", ShortName: "BFC", PrimaryColor: "red", SecondaryColor: "white", Shield: "https://example.com/s.png"}, nil
+	return &domain.Team{ID: 1, FullName: "Browers", ShortName: "BFC", Shield: "https://example.com/s.png"}, nil
 }
 
 type storedSeason struct{ domain.SeasonRepository }
@@ -37,10 +37,8 @@ func TestDomainValidationFailureIsBadRequest(t *testing.T) {
 		name, method, pattern, target, body string
 		handler                             gin.HandlerFunc
 	}{
-		{"create team with equal colors", http.MethodPost, "/teams", "/teams",
-			`{"full_name":"Browers","short_name":"BFC","primary_color":"red","secondary_color":"red","shield":"https://example.com/s.png"}`, team.CreateTeam},
-		{"update team to equal colors", http.MethodPut, "/teams/:id", "/teams/1",
-			`{"secondary_color":"red"}`, team.UpdateTeam},
+		{"update team to have no name", http.MethodPut, "/teams/:id", "/teams/1",
+			`{"full_name":""}`, team.UpdateTeam},
 		{"create season shorter than a day", http.MethodPost, "/seasons", "/seasons",
 			`{"year":2025,"start_date":"2025-08-01T00:00:00Z","end_date":"2025-08-01T01:00:00Z"}`, season.CreateSeason},
 		{"update season to end before it starts", http.MethodPut, "/seasons/:id", "/seasons/1",

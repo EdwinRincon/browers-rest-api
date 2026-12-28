@@ -71,7 +71,7 @@ func createLeague(t *testing.T, db *gorm.DB) {
 	}
 	for i := range 3 {
 		name := string(rune('A' + i))
-		team := &domain.Team{FullName: "Team " + name, ShortName: "T" + name, PrimaryColor: "#000000", SecondaryColor: "#ffffff", Shield: "https://example.com/s.png"}
+		team := &domain.Team{FullName: "Team " + name, ShortName: "T" + name, Shield: "https://example.com/s.png"}
 		if err := persistence.NewTeamRepository(db).CreateTeam(ctx, team); err != nil {
 			t.Fatalf("create team: %v", err)
 		}

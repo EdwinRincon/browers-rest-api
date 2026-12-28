@@ -18,15 +18,13 @@ func (m *TeamPersistenceMapper) DomainToModel(entity *domain.Team) *model.Team {
 	}
 
 	return &model.Team{
-		ID:             entity.ID,
-		FullName:       entity.FullName,
-		ShortName:      entity.ShortName,
-		PrimaryColor:   entity.PrimaryColor,
-		SecondaryColor: entity.SecondaryColor,
-		Shield:         entity.Shield,
-		IsClub:         entity.IsClub,
-		CreatedAt:      entity.CreatedAt,
-		UpdatedAt:      entity.UpdatedAt,
+		ID:        entity.ID,
+		FullName:  entity.FullName,
+		ShortName: entity.ShortName,
+		Shield:    entity.Shield,
+		IsClub:    entity.IsClub,
+		CreatedAt: entity.CreatedAt,
+		UpdatedAt: entity.UpdatedAt,
 	}
 }
 
@@ -36,15 +34,13 @@ func (m *TeamPersistenceMapper) ModelToDomain(model *model.Team) *domain.Team {
 	}
 
 	return &domain.Team{
-		ID:             model.ID,
-		FullName:       model.FullName,
-		ShortName:      model.ShortName,
-		PrimaryColor:   model.PrimaryColor,
-		SecondaryColor: model.SecondaryColor,
-		Shield:         model.Shield,
-		IsClub:         model.IsClub,
-		CreatedAt:      model.CreatedAt,
-		UpdatedAt:      model.UpdatedAt,
+		ID:        model.ID,
+		FullName:  model.FullName,
+		ShortName: model.ShortName,
+		Shield:    model.Shield,
+		IsClub:    model.IsClub,
+		CreatedAt: model.CreatedAt,
+		UpdatedAt: model.UpdatedAt,
 	}
 }
 

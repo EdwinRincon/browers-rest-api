@@ -8,7 +8,7 @@ type Match struct {
 	Season      *Season   `gorm:"constraint:OnDelete:RESTRICT"`
 	Status      string    `gorm:"type:varchar(11);not null;check:status IN ('scheduled','in_progress','completed','postponed','cancelled')"`
 	Kickoff     time.Time `gorm:"type:timestamptz;not null;index:idx_matches_season_kickoff,priority:2"`
-	Location    string    `gorm:"type:varchar(35);not null"`
+	Location    string    `gorm:"type:varchar(35);not null;default:''"`
 	HomeTeamID  uint64    `gorm:"not null;index;check:chk_matches_teams,home_team_id <> away_team_id"`
 	HomeTeam    *Team     `gorm:"constraint:OnDelete:RESTRICT"`
 	AwayTeamID  uint64    `gorm:"not null;index"`

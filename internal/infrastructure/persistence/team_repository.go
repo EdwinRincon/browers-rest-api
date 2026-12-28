@@ -49,22 +49,6 @@ func (tr *TeamRepositoryImpl) GetTeamByID(ctx context.Context, id uint64) (*doma
 	return tr.mapper.ModelToDomain(&team), nil
 }
 
-func (tr *TeamRepositoryImpl) GetTeamByName(ctx context.Context, fullName string) (*domain.Team, error) {
-	var team model.Team
-	result := tr.db.WithContext(ctx).
-		Where("short_name = ?", fullName).
-		First(&team)
-
-	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if result.Error != nil {
-		return nil, fmt.Errorf("error getting team by name: %w", result.Error)
-	}
-
-	return tr.mapper.ModelToDomain(&team), nil
-}
-
 // GetClub retrieves the team of the club that owns the website.
 func (tr *TeamRepositoryImpl) GetClub(ctx context.Context) (*domain.Team, error) {
 	var team model.Team

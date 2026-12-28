@@ -30,15 +30,6 @@ func (s *TeamDomainService) CreateTeam(ctx context.Context, team *domain.Team) (
 		return nil, domain.ErrInvalidData
 	}
 
-	// Check if a team with this name already exists
-	existing, err := s.teamRepository.GetTeamByName(ctx, team.ShortName)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check existing team: %w", err)
-	}
-	if existing != nil {
-		return nil, domain.ErrRecordAlreadyExists
-	}
-
 	// Create the team
 	if err := s.teamRepository.CreateTeam(ctx, team); err != nil {
 		return nil, fmt.Errorf("failed to create team: %w", err)
