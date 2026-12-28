@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"log/slog"
 	"os"
@@ -49,7 +50,12 @@ func main() {
 	// Seed database if requested
 	if *seedDB {
 		slog.Info("Seeding database...")
-		if err := seed.SeedDatabase(); err != nil {
+		err := seed.SeedDatabase()
+		if errors.Is(err, seed.ErrAlreadySeeded) {
+			slog.Info("The database already has league data, nothing to seed")
+			return
+		}
+		if err != nil {
 			slog.Error("Failed to seed database", slog.String("error", err.Error()))
 			os.Exit(1)
 		}

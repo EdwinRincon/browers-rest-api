@@ -185,6 +185,8 @@ Security headers are configured automatically based on the environment:
 
 ### Local development
 
+To start the database, the API and the website together, run `pnpm local` in the [browersfc-web](https://github.com/EdwinRincon/browersfc-web) repository. To run only the API:
+
 ```bash
 # Standard run
 go run ./cmd/browersfc
@@ -571,7 +573,7 @@ This command populates the database with sample:
 - Three seasons of matches, with lineups, player statistics and standings that agree with the results
 - Articles
 
-It needs `GIN_MODE=debug` and a database without league data, and it either creates everything or nothing. Existing roles and users are kept. To start over, delete the local database (**this erases all its data**) and seed again:
+It needs `GIN_MODE=debug` and a database without league data, and it either creates everything or nothing. With league data already present, it changes nothing. Existing roles and users are kept. To start over, delete the local database (**this erases all its data**) and seed again:
 
 ```bash
 docker compose -f docker-compose.dev.yml down -v
