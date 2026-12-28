@@ -19,7 +19,6 @@ func InitializeTeamRoutes(r *gin.Engine, teamHandler *handler.TeamHandler, authS
 	teams.Use(middleware.JwtAuthMiddleware(authService))
 	{
 		teams.GET("", teamHandler.GetPaginatedTeams)
-		teams.GET("/:id", teamHandler.GetTeamByID)
 	}
 
 	// Admin-only routes

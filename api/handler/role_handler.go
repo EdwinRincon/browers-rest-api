@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
@@ -11,10 +10,6 @@ import (
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
-)
-
-const (
-	msgInvalidRoleID = "Invalid role ID"
 )
 
 type RoleHandler struct {
@@ -29,43 +24,10 @@ func NewRoleHandler(roleDomainService *domainservice.RoleDomainService) *RoleHan
 	}
 }
 
-// GetRoleByID godoc
-// @Summary      Get a role by ID
-// @Description  Returns the details of a role by its ID
-// @Tags         roles
-// @ID           getRoleByID
-// @Param        id   path      int  true  "Role ID"
-// @Success      200  {object}  dto.RoleResponse
-// @Failure      400  {object}  helper.AppError "Invalid input"
-// @Failure      404  {object}  helper.AppError "Role not found"
-// @Router       /admin/roles/{id} [get]
-// @Security     BearerAuth
-func (h *RoleHandler) GetRoleByID(c *gin.Context) {
-	roleID := c.Param("id")
-	id, err := strconv.ParseUint(roleID, 10, idBits)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", msgInvalidRoleID))
-		return
-	}
-
-	domainRole, err := h.RoleDomainService.GetRoleByID(c.Request.Context(), id)
-	if err != nil {
-		if err == domain.ErrRecordNotFound {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("role"))
-			return
-		}
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		return
-	}
-
-	// Convert domain role directly to response DTO
-	response := h.RoleMapper.DomainToDTO(domainRole)
-	helper.WriteSuccessResponse(c, http.StatusOK, response, "Role retrieved successfully")
-}
-
 // GetPaginatedRoles godoc
 // @Summary Get paginated roles
 // @Tags roles
+// @ID getPaginatedRoles
 // @Accept json
 // @Produce json
 // @Param page query int false "Page number" default(0)
@@ -74,6 +36,8 @@ func (h *RoleHandler) GetRoleByID(c *gin.Context) {
 // @Param order query string false "Sort order" Enums(asc, desc) default(desc)
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.RoleResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/roles [get]
 // @Security BearerAuth

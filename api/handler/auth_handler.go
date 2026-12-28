@@ -171,6 +171,7 @@ func (h *AuthHandler) FinishInvitation(c *gin.Context) {
 // @Success 201 {object} helper.AppSuccess{data=dto.InvitationResponse}
 // @Failure 400 {object} helper.AppError "Invalid input"
 // @Failure 403 {object} helper.AppError "Not an administrator, or a recent login is required"
+// @Failure 401 {object} helper.AppError "No valid session"
 // @Failure 404 {object} helper.AppError "User not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/users/{id}/invitation [post]

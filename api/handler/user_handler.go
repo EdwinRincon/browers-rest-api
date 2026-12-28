@@ -100,6 +100,8 @@ func (h *UserHandler) GetCurrentUser(c *gin.Context) {
 // @Param user body dto.CreateUserRequest true "User data"
 // @Success 201 {object} dto.UserShort "User created successfully"
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 409 {object} helper.AppError "Conflict (e.g., username exists)"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/users [post]
@@ -146,6 +148,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 // GetPaginatedUsers godoc
 // @Summary Get paginated users
 // @Tags users
+// @ID getPaginatedUsers
 // @Accept json
 // @Produce json
 // @Param page query int false "Page number" default(0)
@@ -155,6 +158,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.UserResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
 // @Failure 403 {object} helper.AppError "Administrators only"
+// @Failure 401 {object} helper.AppError "No valid session"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /users [get]
 // @Security BearerAuth
@@ -189,6 +193,8 @@ func (h *UserHandler) GetPaginatedUsers(c *gin.Context) {
 // @Param user body dto.UpdateUserRequest true "Updated user data"
 // @Success 200 {object} dto.UserShort "User updated successfully"
 // @Failure 400 {object} helper.AppError "Invalid input or UUID format"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "User not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/users/{id} [put]
@@ -262,6 +268,8 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 // @Param id path string true "User ID (UUID)"
 // @Success 204 "No Content"
 // @Failure 400 {object} helper.AppError "Invalid UUID format"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Router /admin/users/{id} [delete]
 // @Security BearerAuth
 func (h *UserHandler) DeleteUser(c *gin.Context) {

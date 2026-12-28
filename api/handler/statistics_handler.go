@@ -28,6 +28,7 @@ func NewStatisticsHandler(statisticsDomainService *domainservice.StatisticsDomai
 // @Summary Get the standings of a season
 // @Description Calculate the table from the completed matches: by points, goal difference and goals scored.
 // @Tags statistics
+// @ID getStandings
 // @Produce json
 // @Param id path int true "Season ID"
 // @Success 200 {object} helper.AppSuccess{data=[]dto.StandingResponse}
@@ -53,6 +54,7 @@ func (h *StatisticsHandler) GetStandings(c *gin.Context) {
 // @Summary Get the player statistics of a season
 // @Description Add up the matches in play and completed of every player of the squad.
 // @Tags statistics
+// @ID getPlayerStats
 // @Produce json
 // @Param id path int true "Season ID"
 // @Param page query int false "Page number" default(0)
@@ -84,6 +86,7 @@ func (h *StatisticsHandler) GetPlayerStats(c *gin.Context) {
 // @Summary Get the squad of the club
 // @Description Retrieve the players of the club in the current season, by squad number.
 // @Tags club
+// @ID getClubSquad
 // @Produce json
 // @Success 200 {object} helper.AppSuccess{data=[]dto.PlayerSeasonStatsResponse}
 // @Router /club/squad [get]

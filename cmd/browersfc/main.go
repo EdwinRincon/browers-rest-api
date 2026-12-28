@@ -15,10 +15,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// @BasePath	/api
-// @title BrowersFC API
-// @version 1.0
-// @description API para la gestión de la liga de fútbol BrowersFC
 func main() {
 	// Only seed the database if the flag is set
 	// dev only

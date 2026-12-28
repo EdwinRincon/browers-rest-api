@@ -31,11 +31,14 @@ func NewSquadMemberHandler(squadMemberDomainService *domainservice.SquadMemberDo
 // @Summary Add a player to a squad
 // @Description Add a player to the squad of the club in a season
 // @Tags squad-members
+// @ID createSquadMember
 // @Accept json
 // @Produce json
 // @Param squad_member body dto.CreateSquadMemberRequest true "Squad place"
 // @Success 201 {object} helper.AppSuccess{data=dto.SquadMemberResponse}
 // @Failure 400 {object} helper.AppError "Invalid input, or a player or season that does not exist"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 409 {object} helper.AppError "The player or the number is already in the squad"
 // @Router /admin/squad-members [post]
 // @Security BearerAuth
@@ -56,35 +59,11 @@ func (h *SquadMemberHandler) CreateSquadMember(c *gin.Context) {
 	helper.WriteSuccessResponse(c, http.StatusCreated, h.SquadMemberMapper.DomainToDTO(squadMember), "Player added to the squad")
 }
 
-// GetSquadMemberByID godoc
-// @Summary Get a squad place
-// @Tags squad-members
-// @Produce json
-// @Param id path int true "Squad place ID"
-// @Success 200 {object} helper.AppSuccess{data=dto.SquadMemberResponse}
-// @Failure 404 {object} helper.AppError "Not found"
-// @Router /squad-members/{id} [get]
-// @Security BearerAuth
-func (h *SquadMemberHandler) GetSquadMemberByID(c *gin.Context) {
-	id, ok := readID(c, squadPlace)
-	if !ok {
-		return
-	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	squadMember, err := h.SquadMemberDomainService.GetSquadMemberByID(ctx, id)
-	if err != nil {
-		writeDomainError(c, err, squadPlace)
-		return
-	}
-	helper.WriteSuccessResponse(c, http.StatusOK, h.SquadMemberMapper.DomainToDTO(squadMember), "Squad place retrieved successfully")
-}
-
 // GetPaginatedSquadMembers godoc
 // @Summary Get the squads
 // @Description Retrieve squad places, with a filter by season
 // @Tags squad-members
+// @ID getPaginatedSquadMembers
 // @Produce json
 // @Param season_id query int false "Season ID"
 // @Param page query int false "Page number" default(0)
@@ -93,6 +72,7 @@ func (h *SquadMemberHandler) GetSquadMemberByID(c *gin.Context) {
 // @Param order query string false "Sort order" Enums(asc, desc) default(desc)
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.SquadMemberResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
 // @Router /squad-members [get]
 // @Security BearerAuth
 func (h *SquadMemberHandler) GetPaginatedSquadMembers(c *gin.Context) {
@@ -120,11 +100,14 @@ func (h *SquadMemberHandler) GetPaginatedSquadMembers(c *gin.Context) {
 // @Summary Change a squad number
 // @Description Change the number of a player in a squad. Null removes it.
 // @Tags squad-members
+// @ID updateSquadMember
 // @Accept json
 // @Produce json
 // @Param id path int true "Squad place ID"
 // @Param squad_member body dto.UpdateSquadMemberRequest true "Squad number"
 // @Success 200 {object} helper.AppSuccess{data=dto.SquadMemberResponse}
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Not found"
 // @Failure 409 {object} helper.AppError "Another player has the number"
 // @Router /admin/squad-members/{id} [put]
@@ -154,8 +137,11 @@ func (h *SquadMemberHandler) UpdateSquadMember(c *gin.Context) {
 // @Summary Remove a player from a squad
 // @Description Remove a player who has not been in any match that season
 // @Tags squad-members
+// @ID deleteSquadMember
 // @Param id path int true "Squad place ID"
 // @Success 204 "No Content"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Not found"
 // @Failure 409 {object} helper.AppError "The player has been in a match"
 // @Router /admin/squad-members/{id} [delete]

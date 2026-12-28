@@ -38,6 +38,16 @@ type Server struct {
 	liveFeed  *live.Hub
 }
 
+// General data of the Swagger docs:
+//
+// @title Browers FC API
+// @version 1.0
+// @description Every request can also answer 429 when the client sends too many, and 500.
+// @BasePath /api
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+
 // clubName is the name that devices show next to the passkeys.
 const clubName = "Browers FC"
 

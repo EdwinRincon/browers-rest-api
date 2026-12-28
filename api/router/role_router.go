@@ -17,5 +17,4 @@ func InitializeRoleRoutes(r *gin.Engine, roleHandler *handler.RoleHandler, authS
 	adminRoles.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(domain.RoleAdmin))
 	// Read
 	adminRoles.GET("", roleHandler.GetPaginatedRoles)
-	adminRoles.GET("/:id", roleHandler.GetRoleByID)
 }

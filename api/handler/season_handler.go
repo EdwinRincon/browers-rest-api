@@ -39,6 +39,8 @@ func NewSeasonHandler(seasonDomainService *domainService.SeasonDomainService) *S
 // @Param        season  body      dto.CreateSeasonRequest  true  "Season data"
 // @Success      201     {object}  dto.SeasonResponse "Created"
 // @Failure      400     {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      409     {object}  helper.AppError "Conflict (e.g., season already exists)"
 // @Failure      500     {object}  helper.AppError "Internal server error"
 // @Router       /admin/seasons [post]
@@ -77,44 +79,6 @@ func (h *SeasonHandler) CreateSeason(c *gin.Context) {
 	helper.WriteSuccessResponse(c, http.StatusCreated, seasonResponse, "Season created successfully")
 }
 
-// GetSeasonByID godoc
-// @Summary      Get a season by ID
-// @Description  Returns the details of a season by its ID
-// @Tags         seasons
-// @ID           getSeasonByID
-// @Param        id   path      int  true  "Season ID"
-// @Success      200  {object}  dto.SeasonResponse "Success"
-// @Failure      400  {object}  helper.AppError "Invalid input"
-// @Failure      404  {object}  helper.AppError "Season not found"
-// @Failure      500  {object}  helper.AppError "Internal server error"
-// @Router       /seasons/{id} [get]
-// @Security     BearerAuth
-func (h *SeasonHandler) GetSeasonByID(c *gin.Context) {
-	seasonID := c.Param("id")
-	id, err := strconv.ParseUint(seasonID, 10, idBits)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", errInvalidSeasonID))
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	// Use domain service (hexagonal architecture)
-	domainSeason, err := h.SeasonDomainService.GetSeasonByID(ctx, id)
-	if err != nil {
-		if err == domain.ErrRecordNotFound {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
-		return
-	}
-
-	seasonResponse := h.SeasonMapper.DomainToDTO(domainSeason)
-	helper.WriteSuccessResponse(c, http.StatusOK, seasonResponse, "Season found successfully")
-}
-
 // GetCurrentSeason godoc
 // @Summary      Get the current season
 // @Description  Returns the details of the currently active season
@@ -124,7 +88,6 @@ func (h *SeasonHandler) GetSeasonByID(c *gin.Context) {
 // @Failure      404  {object}  helper.AppError "No current season found"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /seasons/current [get]
-// @Security     BearerAuth
 func (h *SeasonHandler) GetCurrentSeason(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
@@ -148,6 +111,7 @@ func (h *SeasonHandler) GetCurrentSeason(c *gin.Context) {
 // @Summary Get paginated seasons
 // @Description Retrieve seasons with pagination, optional sorting, and ordering.
 // @Tags seasons
+// @ID getPaginatedSeasons
 // @Accept json
 // @Produce json
 // @Param page query int false "Page number" default(0)
@@ -158,7 +122,6 @@ func (h *SeasonHandler) GetCurrentSeason(c *gin.Context) {
 // @Failure 400 {object} helper.AppError "Invalid input"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /seasons [get]
-// @Security BearerAuth
 func (h *SeasonHandler) GetPaginatedSeasons(c *gin.Context) {
 	params := readListParams(c, "year", "desc", maxPageSize)
 
@@ -194,6 +157,8 @@ func (h *SeasonHandler) GetPaginatedSeasons(c *gin.Context) {
 // @Param        season  body      dto.UpdateSeasonRequest true  "Updated season data"
 // @Success      200     {object}  dto.SeasonResponse "Updated"
 // @Failure      400     {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404     {object}  helper.AppError "Season not found"
 // @Failure      409     {object}  helper.AppError "Conflict (e.g., year already exists)"
 // @Failure      500     {object}  helper.AppError "Internal server error"
@@ -275,6 +240,8 @@ func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 // @Param        id   path      int  true  "Season ID"
 // @Success      200  {object}  map[string]interface{} "Success message"
 // @Failure      400  {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404  {object}  helper.AppError "Season not found"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /admin/seasons/{id}/set-current [put]
@@ -318,6 +285,8 @@ func (h *SeasonHandler) SetCurrentSeason(c *gin.Context) {
 // @Param        id   path      int  true  "Season ID"
 // @Success      204  "No Content"
 // @Failure      400  {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404  {object}  helper.AppError "Season not found"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /admin/seasons/{id} [delete]

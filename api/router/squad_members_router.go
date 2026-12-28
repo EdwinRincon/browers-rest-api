@@ -20,7 +20,6 @@ func InitializeSquadMemberRoutes(r *gin.Engine, squadMemberHandler *handler.Squa
 		squadMembers := authenticatedRoutes.Group("/squad-members")
 		{
 			squadMembers.GET("", squadMemberHandler.GetPaginatedSquadMembers)
-			squadMembers.GET("/:id", squadMemberHandler.GetSquadMemberByID)
 		}
 
 	}

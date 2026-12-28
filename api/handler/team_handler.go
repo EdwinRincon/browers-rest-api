@@ -37,6 +37,8 @@ func NewTeamHandler(teamDomainService *domainservice.TeamDomainService) *TeamHan
 // @Param team body dto.CreateTeamRequest true "Team data"
 // @Success 201 {object} dto.TeamShort "Created"
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 409 {object} helper.AppError "Conflict (e.g., team name exists)"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/teams [post]
@@ -74,46 +76,11 @@ func (h *TeamHandler) CreateTeam(c *gin.Context) {
 	helper.WriteSuccessResponse(c, http.StatusCreated, teamShort, "Team created successfully")
 }
 
-// GetTeamByID godoc
-// @Summary Get a team by ID
-// @Tags teams
-// @ID getTeamByID
-// @Param id path int true "Team ID"
-// @Success 200 {object} model.Team "Success"
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 404 {object} helper.AppError "Team not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /teams/{id} [get]
-// @Security BearerAuth
-func (h *TeamHandler) GetTeamByID(c *gin.Context) {
-	teamID := c.Param("id")
-	id, err := strconv.ParseUint(teamID, 10, idBits)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidTeamID))
-		return
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-	team, err := h.TeamDomainService.GetTeamByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
-		return
-	}
-
-	teamResponse := h.TeamMapper.DomainToDTO(team)
-	helper.WriteSuccessResponse(c, http.StatusOK, teamResponse, "Team found successfully")
-}
-
 // GetClub godoc
 // @Summary Get the club
 // @Description Retrieve the team of the club that owns the website.
 // @Tags club
+// @ID getClub
 // @Produce json
 // @Success 200 {object} helper.AppSuccess{data=dto.TeamResponse}
 // @Failure 404 {object} helper.AppError "No team is the club yet"
@@ -133,6 +100,7 @@ func (h *TeamHandler) GetClub(c *gin.Context) {
 // GetPaginatedTeams godoc
 // @Summary Get paginated teams
 // @Tags teams
+// @ID getPaginatedTeams
 // @Accept json
 // @Produce json
 // @Param page query int false "Page number" default(0)
@@ -141,6 +109,7 @@ func (h *TeamHandler) GetClub(c *gin.Context) {
 // @Param order query string false "Sort order" Enums(asc, desc) default(asc)
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.TeamResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /teams [get]
 // @Security BearerAuth
@@ -175,6 +144,8 @@ func (h *TeamHandler) GetPaginatedTeams(c *gin.Context) {
 // @Param team body dto.UpdateTeamRequest true "Updated team data"
 // @Success 200 {object} dto.TeamResponse "Success"
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Team not found"
 // @Failure 409 {object} helper.AppError "Conflict (e.g., team name exists)"
 // @Failure 500 {object} helper.AppError "Internal server error"
@@ -235,6 +206,8 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 // @Param id path int true "Team ID"
 // @Success 204 "No Content"
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Team not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/teams/{id} [delete]

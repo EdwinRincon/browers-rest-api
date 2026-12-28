@@ -38,6 +38,8 @@ func NewArticleHandler(articleDomainService *domainservice.ArticleDomainService)
 // @Param        article  body      dto.CreateArticleRequest  true  "Article data"
 // @Success      201   {object}  dto.ArticleShort  "Article created successfully"
 // @Failure      400   {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404   {object}  helper.AppError "Season not found"
 // @Failure      500   {object}  helper.AppError "Internal server error"
 // @Router       /admin/articles [post]
@@ -113,6 +115,7 @@ func (h *ArticleHandler) GetArticleByID(c *gin.Context) {
 // @Summary      Get paginated articles
 // @Description  Retrieves a paginated list of articles with sorting and ordering
 // @Tags         articles
+// @ID getPaginatedArticles
 // @Summary Get paginated articles
 // @Description Retrieve articles with pagination, optional sorting, and ordering.
 // @Tags articles
@@ -163,6 +166,8 @@ func (h *ArticleHandler) GetPaginatedArticles(c *gin.Context) {
 // @Param        article  body      dto.UpdateArticleRequest true  "Updated article data"
 // @Success      200      {object}  dto.ArticleShort  "Article updated successfully"
 // @Failure      400      {object}  helper.AppError "Invalid input or ID format"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404      {object}  helper.AppError "Article or Season not found"
 // @Failure      500      {object}  helper.AppError "Internal server error"
 // @Router       /admin/articles/{id} [put]
@@ -226,6 +231,8 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 // @Param        id   path      int  true  "Article ID"
 // @Success      204 "No Content"
 // @Failure      400  {object}  helper.AppError "Invalid ID format"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Router       /admin/articles/{id} [delete]
 // @Security     BearerAuth
 func (h *ArticleHandler) DeleteArticle(c *gin.Context) {

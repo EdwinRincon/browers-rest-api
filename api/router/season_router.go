@@ -17,7 +17,6 @@ func InitializeSeasonRoutes(r *gin.Engine, seasonHandler *handler.SeasonHandler,
 	{
 		seasons.GET("", seasonHandler.GetPaginatedSeasons)
 		seasons.GET("/current", seasonHandler.GetCurrentSeason)
-		seasons.GET("/:id", seasonHandler.GetSeasonByID)
 	}
 
 	// Admin routes (authenticated + role check)

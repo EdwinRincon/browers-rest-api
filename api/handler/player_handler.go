@@ -39,6 +39,8 @@ func NewPlayerHandler(playerDomainService *domainservice.PlayerDomainService, st
 // @Param        player  body      dto.CreatePlayerRequest  true  "Player data"
 // @Success      201     {object}  dto.PlayerShort  "Player created successfully"
 // @Failure      400     {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      409     {object}  helper.AppError "Conflict (e.g., nickname exists)"
 // @Failure      500     {object}  helper.AppError "Internal server error"
 // @Router       /admin/players [post]
@@ -127,6 +129,7 @@ func (h *PlayerHandler) writePublicPlayer(ctx context.Context, c *gin.Context, p
 // @Summary Get paginated players with their personal data
 // @Description Retrieve players with pagination, optional sorting, and ordering.
 // @Tags players
+// @ID getPaginatedPlayers
 // @Accept json
 // @Produce json
 // @Param page query int false "Page number" default(0)
@@ -135,6 +138,8 @@ func (h *PlayerHandler) writePublicPlayer(ctx context.Context, c *gin.Context, p
 // @Param order query string false "Sort order" Enums(asc, desc) default(desc)
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.PlayerResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /admin/players [get]
 // @Security BearerAuth
@@ -169,6 +174,8 @@ func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
 // @Param        player  body      dto.UpdatePlayerRequest true  "Updated player data"
 // @Success      200     {object}  dto.PlayerShort  "Player updated successfully"
 // @Failure      400     {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404     {object}  helper.AppError "Player not found"
 // @Failure      409     {object}  helper.AppError "Conflict (e.g., nickname exists)"
 // @Failure      500     {object}  helper.AppError "Internal server error"
@@ -232,6 +239,8 @@ func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 // @Param        id   path      int  true  "Player ID"
 // @Success      204 "No Content"
 // @Failure      400  {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404  {object}  helper.AppError "Player not found"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /admin/players/{id} [delete]

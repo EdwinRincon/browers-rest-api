@@ -27,6 +27,7 @@ func NewNotificationHandler(service *service.NotificationDomainService) *Notific
 // @Summary Get the public key of the notifications
 // @Description Browsers need it to subscribe.
 // @Tags notifications
+// @ID getKey
 // @Produce json
 // @Success 200 {object} helper.AppSuccess{data=dto.NotificationKeyResponse}
 // @Failure 404 {object} helper.AppError "Notifications are not configured"
@@ -44,6 +45,7 @@ func (h *NotificationHandler) GetKey(c *gin.Context) {
 // @Summary Ask for notifications
 // @Description Send a first notification to the browser and, if it is accepted, store its subscription.
 // @Tags notifications
+// @ID subscribe
 // @Accept json
 // @Param subscription body dto.SubscribeRequest true "Subscription created by the browser"
 // @Success 204 "No Content"
@@ -73,6 +75,7 @@ func (h *NotificationHandler) Subscribe(c *gin.Context) {
 // Unsubscribe godoc
 // @Summary Stop the notifications
 // @Tags notifications
+// @ID unsubscribe
 // @Accept json
 // @Param subscription body dto.UnsubscribeRequest true "Endpoint of the subscription"
 // @Success 204 "No Content"
