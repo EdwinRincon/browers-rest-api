@@ -43,10 +43,11 @@ func (r *Role) isValidRoleName() bool {
 
 	// Role names should contain only letters, numbers, and underscores
 	for _, char := range r.Name {
-		if !((char >= 'a' && char <= 'z') ||
+		valid := (char >= 'a' && char <= 'z') ||
 			(char >= 'A' && char <= 'Z') ||
 			(char >= '0' && char <= '9') ||
-			char == '_') {
+			char == '_'
+		if !valid {
 			return false
 		}
 	}

@@ -168,7 +168,7 @@ func underlyingStruct(value interface{}) (reflect.Type, bool) {
 	if structType == nil {
 		return nil, false
 	}
-	if structType.Kind() == reflect.Ptr {
+	if structType.Kind() == reflect.Pointer {
 		structType = structType.Elem()
 	}
 	return structType, structType.Kind() == reflect.Struct
