@@ -14,7 +14,6 @@ func InitializePlayerRoutes(r *gin.Engine, playerHandler *handler.PlayerHandler,
 		// Visitors see the public profile of the players
 		players := api.Group("/players")
 		{
-			players.GET("", playerHandler.GetPublicPlayers)
 			players.GET("/nickname/:nickname", playerHandler.GetPlayerByNickName) // placed before :id
 			players.GET("/:id", playerHandler.GetPlayerByID)
 		}

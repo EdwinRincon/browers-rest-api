@@ -1,8 +1,6 @@
 package persistence
 
 import (
-	"time"
-
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 )
@@ -19,22 +17,14 @@ func (m *PlayerTeamPersistenceMapper) DomainToModel(entity *domain.PlayerTeam) *
 		return nil
 	}
 
-	// the date columns have no time zone
-	var endDate *time.Time
-	if entity.EndDate != nil {
-		utc := entity.EndDate.UTC()
-		endDate = &utc
-	}
-
 	return &model.PlayerTeam{
-		ID:        entity.ID,
-		PlayerID:  entity.PlayerID,
-		TeamID:    entity.TeamID,
-		SeasonID:  entity.SeasonID,
-		StartDate: entity.StartDate.UTC(),
-		EndDate:   endDate,
-		CreatedAt: entity.CreatedAt,
-		UpdatedAt: entity.UpdatedAt,
+		ID:          entity.ID,
+		PlayerID:    entity.PlayerID,
+		TeamID:      entity.TeamID,
+		SeasonID:    entity.SeasonID,
+		SquadNumber: entity.SquadNumber,
+		CreatedAt:   entity.CreatedAt,
+		UpdatedAt:   entity.UpdatedAt,
 	}
 }
 
@@ -62,17 +52,16 @@ func (m *PlayerTeamPersistenceMapper) ModelToDomain(model *model.PlayerTeam) *do
 	}
 
 	return &domain.PlayerTeam{
-		ID:        model.ID,
-		PlayerID:  model.PlayerID,
-		TeamID:    model.TeamID,
-		SeasonID:  model.SeasonID,
-		Player:    player,
-		Team:      team,
-		Season:    season,
-		StartDate: model.StartDate,
-		EndDate:   model.EndDate,
-		CreatedAt: model.CreatedAt,
-		UpdatedAt: model.UpdatedAt,
+		ID:          model.ID,
+		PlayerID:    model.PlayerID,
+		TeamID:      model.TeamID,
+		SeasonID:    model.SeasonID,
+		Player:      player,
+		Team:        team,
+		Season:      season,
+		SquadNumber: model.SquadNumber,
+		CreatedAt:   model.CreatedAt,
+		UpdatedAt:   model.UpdatedAt,
 	}
 }
 

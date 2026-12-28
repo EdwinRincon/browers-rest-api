@@ -47,7 +47,7 @@ func createPasskey(db *gorm.DB, passkey *domain.Passkey) error {
 	passkeyModel := model.Passkey(*passkey)
 	passkeyModel.ID = uuid.NewString()
 	if err := db.Create(&passkeyModel).Error; err != nil {
-		if isUniqueViolation(err) {
+		if pgErrorCode(err) == uniqueViolation {
 			return domain.ErrRecordAlreadyExists
 		}
 		return fmt.Errorf("create passkey: %w", err)

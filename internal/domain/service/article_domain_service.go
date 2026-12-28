@@ -46,23 +46,9 @@ func (s *ArticleDomainService) GetArticleByID(ctx context.Context, id uint64) (*
 	return article, nil
 }
 
-// GetPaginatedArticles retrieves a paginated list of articles.
-func (s *ArticleDomainService) GetPaginatedArticles(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Article, int64, error) {
-	return s.articleRepository.GetPaginatedArticles(ctx, sort, order, page, pageSize)
-}
-
-// GetArticlesBySeasonID retrieves articles for a specific season after validating the season exists.
-func (s *ArticleDomainService) GetArticlesBySeasonID(ctx context.Context, seasonID uint64, sort string, order string, page int, pageSize int) ([]domain.Article, int64, error) {
-	// Verify that the season exists
-	season, err := s.seasonRepository.GetSeasonByID(ctx, seasonID)
-	if err != nil {
-		return nil, 0, err
-	}
-	if season == nil {
-		return nil, 0, domain.ErrSeasonNotFound
-	}
-
-	return s.articleRepository.GetArticlesBySeasonID(ctx, seasonID, sort, order, page, pageSize)
+// GetPaginatedArticles retrieves one page of the articles, of one season when there is a season ID.
+func (s *ArticleDomainService) GetPaginatedArticles(ctx context.Context, seasonID *uint64, sort string, order string, page int, pageSize int) ([]domain.Article, int64, error) {
+	return s.articleRepository.GetPaginatedArticles(ctx, seasonID, sort, order, page, pageSize)
 }
 
 // UpdateArticle updates an existing article after validating referenced entities exist.

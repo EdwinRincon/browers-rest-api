@@ -2,13 +2,10 @@ package handler
 
 import (
 	"context"
-	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
@@ -16,15 +13,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Domain-specific constants for player teams
-const (
-	msgPlayerTeamRelationship             = "player-team relationship"
-	msgPlayerTeamRelationshipRetrievedOK  = "Player-team relationship retrieved successfully"
-	msgPlayerTeamRelationshipCreatedOK    = "Player-team relationship created successfully"
-	msgPlayerTeamRelationshipUpdatedOK    = "Player-team relationship updated successfully"
-	msgPlayerTeamRelationshipsRetrievedOK = "Player-team relationships retrieved successfully"
-)
+const squadPlace = "squad place"
 
+// PlayerTeamHandler manages the squads: the players that each team has in each season.
 type PlayerTeamHandler struct {
 	PlayerTeamDomainService *domainservice.PlayerTeamDomainService
 	PlayerTeamMapper        *httpMapper.PlayerTeamHTTPMapper
@@ -38,356 +29,154 @@ func NewPlayerTeamHandler(playerTeamDomainService *domainservice.PlayerTeamDomai
 }
 
 // CreatePlayerTeam godoc
-// @Summary Create a new player-team relationship
-// @Tags playerTeams
-// @ID createPlayerTeam
+// @Summary Add a player to a squad
+// @Description Add a player to the squad of a team in a season
+// @Tags player-teams
 // @Accept json
 // @Produce json
-// @Param playerTeam body dto.CreatePlayerTeamRequest true "Player-Team relationship data"
-// @Success 201 {object} dto.PlayerTeamResponse "Player-Team relationship created successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 409 {object} helper.AppError "Conflict (e.g., date overlap)"
-// @Failure 500 {object} helper.AppError "Internal server error"
+// @Param player_team body dto.CreatePlayerTeamRequest true "Squad place"
+// @Success 201 {object} helper.AppSuccess{data=dto.PlayerTeamResponse}
+// @Failure 400 {object} helper.AppError "Invalid input, or a player, team or season that does not exist"
+// @Failure 409 {object} helper.AppError "The player or the number is already in the squad"
 // @Router /admin/player-teams [post]
 // @Security BearerAuth
 func (h *PlayerTeamHandler) CreatePlayerTeam(c *gin.Context) {
 	var createRequest dto.CreatePlayerTeamRequest
 	if err := c.ShouldBindJSON(&createRequest); err != nil {
-		helper.WriteErrorResponse(c, helper.BuildValidationErrorFromBinding(err, "body", "Invalid player-team data"))
+		helper.WriteErrorResponse(c, helper.BuildValidationErrorFromBinding(err, "body", "Invalid squad data"))
 		return
 	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	// Map DTO to domain
-	playerTeam := h.PlayerTeamMapper.DTOToDomain(&createRequest)
-
-	createdPlayerTeam, err := h.PlayerTeamDomainService.CreatePlayerTeam(ctx, playerTeam)
+	playerTeam, err := h.PlayerTeamDomainService.CreatePlayerTeam(ctx, h.PlayerTeamMapper.DTOToDomain(&createRequest))
 	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrPlayerNotFound):
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
-			return
-		case errors.Is(err, domain.ErrTeamNotFound):
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
-			return
-		case errors.Is(err, domain.ErrSeasonNotFound):
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
-			return
-		case errors.Is(err, domain.ErrInvalidData):
-			helper.WriteErrorResponse(c, helper.NewBadRequestError("end_date", "End date must not be before start date"))
-			return
-		case errors.Is(err, domain.ErrOverlappingDates):
-			helper.WriteErrorResponse(c, helper.NewConflictError("date_range", "Date range overlaps with an existing record"))
-			return
-		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-			return
-		}
+		writeDomainError(c, err, squadPlace)
+		return
 	}
-
-	playerTeamResponse := h.PlayerTeamMapper.DomainToDTO(createdPlayerTeam)
-	helper.WriteSuccessResponse(c, http.StatusCreated, playerTeamResponse, msgPlayerTeamRelationshipCreatedOK)
+	helper.WriteSuccessResponse(c, http.StatusCreated, h.PlayerTeamMapper.DomainToDTO(playerTeam), "Player added to the squad")
 }
 
 // GetPlayerTeamByID godoc
-// @Summary Get player-team relationship by ID
-// @Tags playerTeams
-// @ID getPlayerTeamByID
-// @Param id path int true "PlayerTeam ID"
-// @Success 200 {object} dto.PlayerTeamResponse "Player-team relationship retrieved successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
+// @Summary Get a squad place
+// @Tags player-teams
+// @Produce json
+// @Param id path int true "Squad place ID"
+// @Success 200 {object} helper.AppSuccess{data=dto.PlayerTeamResponse}
 // @Failure 404 {object} helper.AppError "Not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /player-teams/{id} [get]
 // @Security BearerAuth
 func (h *PlayerTeamHandler) GetPlayerTeamByID(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidIDSimple))
+	id, ok := readID(c, squadPlace)
+	if !ok {
 		return
 	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
 	playerTeam, err := h.PlayerTeamDomainService.GetPlayerTeamByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
+		writeDomainError(c, err, squadPlace)
 		return
 	}
-
-	playerTeamResponse := h.PlayerTeamMapper.DomainToDTO(playerTeam)
-
-	helper.WriteSuccessResponse(c, http.StatusOK, playerTeamResponse, msgPlayerTeamRelationshipRetrievedOK)
-}
-
-// GetPlayerTeamsByPlayerID godoc
-// @Summary Get player-team relationships by player ID
-// @Tags playerTeams
-// @ID get-player-teams-by-player-id
-// @Param id path int true "Player ID"
-// @Produce json
-// @Success 200 {array} dto.PlayerTeamResponse "Player-team relationships retrieved successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 404 {object} helper.AppError "Player not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /players/{id}/teams [get]
-// @Security BearerAuth
-func (h *PlayerTeamHandler) GetPlayerTeamsByPlayerID(c *gin.Context) {
-	playerID, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))
-		return
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	playerTeams, err := h.PlayerTeamDomainService.GetPlayerTeamsByPlayerID(ctx, playerID)
-	if err != nil {
-		if errors.Is(err, domain.ErrPlayerNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
-			return
-		}
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		return
-	}
-
-	playerTeamResponses := h.PlayerTeamMapper.DomainListToDTO(playerTeams)
-	helper.WriteSuccessResponse(c, http.StatusOK, playerTeamResponses, msgPlayerTeamRelationshipRetrievedOK)
-}
-
-// GetPlayerTeamsByTeamID godoc
-// @Summary Get player-team relationships by team ID
-// @Tags playerTeams
-// @ID getPlayerTeamsByTeamID
-// @Param id path int true "Team ID"
-// @Produce json
-// @Success 200 {array} dto.PlayerTeamResponse "Player-team relationships retrieved successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 404 {object} helper.AppError "Team not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /teams/{id}/players [get]
-// @Security BearerAuth
-func (h *PlayerTeamHandler) GetPlayerTeamsByTeamID(c *gin.Context) {
-	teamID, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid team ID"))
-		return
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	playerTeams, err := h.PlayerTeamDomainService.GetPlayerTeamsByTeamID(ctx, teamID)
-	if err != nil {
-		if errors.Is(err, domain.ErrTeamNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
-			return
-		}
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		return
-	}
-
-	playerTeamResponses := h.PlayerTeamMapper.DomainListToDTO(playerTeams)
-	helper.WriteSuccessResponse(c, http.StatusOK, playerTeamResponses, msgPlayerTeamRelationshipRetrievedOK)
-}
-
-// GetPlayerTeamsBySeasonID godoc
-// @Summary Get player-team relationships by season ID
-// @Tags playerTeams
-// @ID getPlayerTeamsBySeasonID
-// @Param id path int true "Season ID"
-// @Produce json
-// @Success 200 {array} dto.PlayerTeamResponse "Player-team relationships retrieved successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 404 {object} helper.AppError "Season not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /seasons/{id}/player-teams [get]
-// @Security BearerAuth
-func (h *PlayerTeamHandler) GetPlayerTeamsBySeasonID(c *gin.Context) {
-	seasonID, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid season ID"))
-		return
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	playerTeams, err := h.PlayerTeamDomainService.GetPlayerTeamsBySeasonID(ctx, seasonID)
-	if err != nil {
-		if errors.Is(err, domain.ErrSeasonNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
-			return
-		}
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		return
-	}
-
-	playerTeamResponses := h.PlayerTeamMapper.DomainListToDTO(playerTeams)
-	helper.WriteSuccessResponse(c, http.StatusOK, playerTeamResponses, msgPlayerTeamRelationshipRetrievedOK)
+	helper.WriteSuccessResponse(c, http.StatusOK, h.PlayerTeamMapper.DomainToDTO(playerTeam), "Squad place retrieved successfully")
 }
 
 // GetPaginatedPlayerTeams godoc
-// @Summary Get paginated player-team relationships
-// @Tags playerTeams
-// @Accept json
+// @Summary Get the squads
+// @Description Retrieve squad places, with filters by season and team
+// @Tags player-teams
 // @Produce json
+// @Param season_id query int false "Season ID"
+// @Param team_id query int false "Team ID"
 // @Param page query int false "Page number" default(0)
 // @Param pageSize query int false "Page size" default(10)
 // @Param sort query string false "Sort field"
 // @Param order query string false "Sort order" Enums(asc, desc) default(desc)
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.PlayerTeamResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /player-teams [get]
 // @Security BearerAuth
 func (h *PlayerTeamHandler) GetPaginatedPlayerTeams(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "created_at")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
+	params := readListParams(c, "created_at", "desc")
+	var filter domain.PlayerTeamFilter
+	var ok bool
+	if filter.SeasonID, ok = readFilterID(c, "season_id"); !ok {
+		return
 	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
+	if filter.TeamID, ok = readFilterID(c, "team_id"); !ok {
+		return
 	}
-	if order != "asc" && order != "desc" {
-		order = "asc"
-	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	playerTeams, total, err := h.PlayerTeamDomainService.GetPaginatedPlayerTeams(ctx, sort, order, page, pageSize)
+	playerTeams, total, err := h.PlayerTeamDomainService.GetPaginatedPlayerTeams(ctx, filter, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}
-
-	playerTeamResponses := h.PlayerTeamMapper.DomainListToDTO(playerTeams)
-
 	response := helper.PaginatedResponse{
-		Items:      playerTeamResponses,
+		Items:      h.PlayerTeamMapper.DomainListToDTO(playerTeams),
 		TotalCount: total,
 	}
-
-	helper.WriteSuccessResponse(c, http.StatusOK, response, msgPlayerTeamRelationshipRetrievedOK)
+	helper.WriteSuccessResponse(c, http.StatusOK, response, "Squads retrieved successfully")
 }
 
 // UpdatePlayerTeam godoc
-// @Summary Update a player-team relationship
-// @Tags playerTeams
-// @ID updatePlayerTeam
+// @Summary Change a squad number
+// @Description Change the number of a player in a squad. Null removes it.
+// @Tags player-teams
 // @Accept json
 // @Produce json
-// @Param id path int true "PlayerTeam ID"
-// @Param playerTeam body dto.UpdatePlayerTeamRequest true "Updated player-team data"
-// @Success 200 {object} dto.PlayerTeamResponse "Player-team relationship updated successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
+// @Param id path int true "Squad place ID"
+// @Param player_team body dto.UpdatePlayerTeamRequest true "Squad number"
+// @Success 200 {object} helper.AppSuccess{data=dto.PlayerTeamResponse}
 // @Failure 404 {object} helper.AppError "Not found"
-// @Failure 409 {object} helper.AppError "Conflict (e.g., date overlap)"
-// @Failure 500 {object} helper.AppError "Internal server error"
+// @Failure 409 {object} helper.AppError "Another player has the number"
 // @Router /admin/player-teams/{id} [put]
 // @Security BearerAuth
 func (h *PlayerTeamHandler) UpdatePlayerTeam(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidIDSimple))
+	id, ok := readID(c, squadPlace)
+	if !ok {
 		return
 	}
-
 	var updateRequest dto.UpdatePlayerTeamRequest
 	if err := c.ShouldBindJSON(&updateRequest); err != nil {
-		helper.WriteErrorResponse(c, helper.BuildValidationErrorFromBinding(err, "body", "Invalid player-team data"))
+		helper.WriteErrorResponse(c, helper.BuildValidationErrorFromBinding(err, "body", "Invalid squad data"))
 		return
 	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	// Get existing player team
-	existingPlayerTeam, err := h.PlayerTeamDomainService.GetPlayerTeamByID(ctx, id)
+	playerTeam, err := h.PlayerTeamDomainService.UpdateSquadNumber(ctx, id, updateRequest.SquadNumber)
 	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
+		writeDomainError(c, err, squadPlace)
 		return
 	}
-
-	updates := h.PlayerTeamMapper.UpdateDTOToDomain(&updateRequest, existingPlayerTeam)
-
-	playerTeam, err := h.PlayerTeamDomainService.UpdatePlayerTeam(ctx, id, updates)
-	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrRecordNotFound):
-			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
-			return
-		case errors.Is(err, domain.ErrInvalidData):
-			helper.WriteErrorResponse(c, helper.NewBadRequestError("end_date", "End date must not be before start date"))
-			return
-		case errors.Is(err, domain.ErrOverlappingDates):
-			helper.WriteErrorResponse(c, helper.NewConflictError("date_range", "Date range overlaps with an existing record"))
-			return
-		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-			return
-		}
-	}
-
-	playerTeamResponse := h.PlayerTeamMapper.DomainToDTO(playerTeam)
-	helper.WriteSuccessResponse(c, http.StatusOK, playerTeamResponse, msgPlayerTeamRelationshipUpdatedOK)
+	helper.WriteSuccessResponse(c, http.StatusOK, h.PlayerTeamMapper.DomainToDTO(playerTeam), "Squad number updated successfully")
 }
 
 // DeletePlayerTeam godoc
-// @Summary Delete a player-team relationship
-// @Tags playerTeams
-// @ID deletePlayerTeam
-// @Param id path int true "PlayerTeam ID"
+// @Summary Remove a player from a squad
+// @Description Remove a player who has not been in any match of the team that season
+// @Tags player-teams
+// @Param id path int true "Squad place ID"
 // @Success 204 "No Content"
-// @Failure 400 {object} helper.AppError "Invalid input"
 // @Failure 404 {object} helper.AppError "Not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
+// @Failure 409 {object} helper.AppError "The player has been in a match"
 // @Router /admin/player-teams/{id} [delete]
 // @Security BearerAuth
 func (h *PlayerTeamHandler) DeletePlayerTeam(c *gin.Context) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidIDSimple))
+	id, ok := readID(c, squadPlace)
+	if !ok {
 		return
 	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	err = h.PlayerTeamDomainService.DeletePlayerTeam(ctx, id)
-	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
+	if err := h.PlayerTeamDomainService.DeletePlayerTeam(ctx, id); err != nil {
+		writeDomainError(c, err, squadPlace)
 		return
 	}
-
 	c.Status(http.StatusNoContent)
 }

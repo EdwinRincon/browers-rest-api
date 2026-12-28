@@ -180,7 +180,7 @@ func (sr *SeasonRepositoryImpl) UpdateSeason(ctx context.Context, id uint64, sea
 }
 
 func (sr *SeasonRepositoryImpl) DeleteSeason(ctx context.Context, id uint64) error {
-	return sr.db.WithContext(ctx).Delete(&model.Season{}, id).Error
+	return translateDeleteError(sr.db.WithContext(ctx).Delete(&model.Season{}, id).Error)
 }
 
 func (sr *SeasonRepositoryImpl) SetCurrentSeason(ctx context.Context, id uint64) error {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/domain"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
 )
 
@@ -26,7 +26,7 @@ func NewTeamRepository(db *gorm.DB) domain.TeamRepository {
 
 func (tr *TeamRepositoryImpl) CreateTeam(ctx context.Context, team *domain.Team) error {
 	modelTeam := tr.mapper.DomainToModel(team)
-	if err := tr.db.WithContext(ctx).Create(modelTeam).Error; err != nil {
+	if err := tr.save(ctx, modelTeam); err != nil {
 		return fmt.Errorf("failed to create team: %w", err)
 	}
 
@@ -37,7 +37,7 @@ func (tr *TeamRepositoryImpl) CreateTeam(ctx context.Context, team *domain.Team)
 
 func (tr *TeamRepositoryImpl) GetTeamByID(ctx context.Context, id uint64) (*domain.Team, error) {
 	var team model.Team
-	result := tr.db.WithContext(ctx).Preload("NextMatch").First(&team, id)
+	result := tr.db.WithContext(ctx).First(&team, id)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
 		return nil, nil
@@ -65,49 +65,29 @@ func (tr *TeamRepositoryImpl) GetTeamByName(ctx context.Context, fullName string
 	return tr.mapper.ModelToDomain(&team), nil
 }
 
+// GetClub retrieves the team of the club that owns the website.
+func (tr *TeamRepositoryImpl) GetClub(ctx context.Context) (*domain.Team, error) {
+	var team model.Team
+	result := tr.db.WithContext(ctx).Where("is_club").First(&team)
+	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if result.Error != nil {
+		return nil, fmt.Errorf("error getting the club: %w", result.Error)
+	}
+	return tr.mapper.ModelToDomain(&team), nil
+}
+
 // GetPaginatedTeams retrieves a paginated list of teams with total count.
 func (tr *TeamRepositoryImpl) GetPaginatedTeams(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Team, int64, error) {
-	var teams []model.Team
-	var total int64
-
-	// Count total records
-	countQuery := tr.db.WithContext(ctx).Model(&model.Team{})
-	if err := countQuery.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting total teams: %w", err)
-	}
-
-	// Build the data query with preloading NextMatch
-	query := tr.db.WithContext(ctx).Model(&model.Team{}).Preload("NextMatch")
-
-	// Apply sorting (safe and validated)
-	col, raw, err := BuildOrderClause(EntityTeam, sort, order)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-	}
-
-	if raw != "" {
-		query = query.Order(raw)
-	} else {
-		query = query.Order(col)
-	}
-
-	// Apply pagination
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	// Execute the query
-	if err := query.Find(&teams).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching teams: %w", err)
-	}
-
-	return tr.mapper.ModelListToDomain(teams), total, nil
+	teams, total, err := findPage[model.Team](tr.db.WithContext(ctx), EntityTeam, sort, order, page, pageSize)
+	return tr.mapper.ModelListToDomain(teams), total, err
 }
 
 func (tr *TeamRepositoryImpl) UpdateTeam(ctx context.Context, team *domain.Team) error {
 	modelTeam := tr.mapper.DomainToModel(team)
-	result := tr.db.WithContext(ctx).Save(modelTeam)
-	if result.Error != nil {
-		return fmt.Errorf("failed to update team: %w", result.Error)
+	if err := tr.save(ctx, modelTeam); err != nil {
+		return fmt.Errorf("failed to update team: %w", err)
 	}
 
 	// Update domain entity with new timestamps
@@ -115,10 +95,24 @@ func (tr *TeamRepositoryImpl) UpdateTeam(ctx context.Context, team *domain.Team)
 	return nil
 }
 
+// save creates or updates a team. A new club takes the place of the previous one.
+func (tr *TeamRepositoryImpl) save(ctx context.Context, team *model.Team) error {
+	err := tr.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if team.IsClub {
+			err := tx.Model(&model.Team{}).Where("is_club AND id <> ?", team.ID).Update("is_club", false).Error
+			if err != nil {
+				return err
+			}
+		}
+		return tx.Save(team).Error
+	})
+	return translateWriteError(err)
+}
+
 func (tr *TeamRepositoryImpl) DeleteTeam(ctx context.Context, id uint64) error {
 	result := tr.db.WithContext(ctx).Delete(&model.Team{}, id)
 	if result.Error != nil {
-		return fmt.Errorf("failed to delete team: %w", result.Error)
+		return translateDeleteError(result.Error)
 	}
 	return nil
 }

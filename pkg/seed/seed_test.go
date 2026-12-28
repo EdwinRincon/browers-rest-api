@@ -60,8 +60,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 func openDB(t *testing.T, dsn string) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger:                                   logger.Default.LogMode(logger.Silent),
-		DisableForeignKeyConstraintWhenMigrating: true,
+		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {
 		t.Fatalf("open database: %v", err)
@@ -78,24 +77,21 @@ func openDB(t *testing.T, dsn string) *gorm.DB {
 var inconsistencies = map[string]string{
 	"player goals differ from the score": `SELECT COUNT(*) FROM matches m
 		CROSS JOIN LATERAL (VALUES (m.home_team_id, m.home_goals), (m.away_team_id, m.away_goals)) side(team_id, goals)
-		WHERE m.status = 'completed' AND side.goals <> (SELECT COALESCE(SUM(goals), 0) FROM player_stats ps
-			WHERE ps.match_id = m.id AND ps.team_id = side.team_id)`,
-	"stats of a player outside the team that season": `SELECT COUNT(*) FROM player_stats ps WHERE NOT EXISTS (
-		SELECT 1 FROM player_teams pt WHERE pt.player_id = ps.player_id AND pt.team_id = ps.team_id AND pt.season_id = ps.season_id)`,
-	"stats without a lineup": `SELECT COUNT(*) FROM player_stats ps WHERE NOT EXISTS (
-		SELECT 1 FROM lineups l WHERE l.player_id = ps.player_id AND l.match_id = ps.match_id
-			AND l.position = ps.position AND l.starting = ps.is_starting)`,
-	"MVP differs from the stats": `SELECT COUNT(*) FROM matches m WHERE m.status = 'completed' AND NOT EXISTS (
-		SELECT 1 FROM player_stats ps WHERE ps.match_id = m.id AND ps.is_mvp AND ps.player_id = m.mvp_player_id)`,
-	"player totals differ from the stats": `SELECT COUNT(*) FROM players p WHERE (goals, mvp_count) <> (
-		SELECT COALESCE(SUM(ps.goals), 0), COUNT(*) FILTER (WHERE ps.is_mvp) FROM player_stats ps WHERE ps.player_id = p.id)`,
-	"standings differ from the matches": `SELECT COUNT(*) FROM team_stats ts WHERE ts.points <> ts.wins * 3 + ts.draws
-		OR ts.goals_for <> (SELECT COALESCE(SUM(CASE WHEN m.home_team_id = ts.team_id THEN m.home_goals ELSE m.away_goals END), 0)
-			FROM matches m WHERE m.season_id = ts.season_id AND m.status = 'completed' AND ts.team_id IN (m.home_team_id, m.away_team_id))`,
+		WHERE m.status = 'completed' AND side.goals <> (SELECT COALESCE(SUM(goals), 0) FROM match_players mp
+			WHERE mp.match_id = m.id AND mp.team_id = side.team_id)`,
+	"player outside the squad that season": `SELECT COUNT(*) FROM match_players mp JOIN matches m ON m.id = mp.match_id
+		WHERE mp.team_id NOT IN (m.home_team_id, m.away_team_id) OR NOT EXISTS (SELECT 1 FROM player_teams pt
+			WHERE pt.player_id = mp.player_id AND pt.team_id = mp.team_id AND pt.season_id = m.season_id)`,
+	"lineup without 7 starters": `SELECT COUNT(*) FROM (SELECT 1 FROM match_players
+		GROUP BY match_id, team_id HAVING COUNT(*) FILTER (WHERE starting) <> 7) l`,
+	"match that started without two lineups": `SELECT COUNT(*) FROM matches m WHERE m.status IN ('in_progress', 'completed')
+		AND (SELECT COUNT(DISTINCT team_id) FROM match_players mp WHERE mp.match_id = m.id) <> 2`,
+	"MVP without the best rating": `SELECT COUNT(*) FROM matches m WHERE m.status = 'completed' AND NOT EXISTS (
+		SELECT 1 FROM match_players mp WHERE mp.match_id = m.id AND mp.player_id = m.mvp_player_id
+			AND mp.rating = (SELECT MAX(rating) FROM match_players WHERE match_id = m.id))`,
+	"club count is not one": `SELECT ABS(COUNT(*) - 1) FROM teams WHERE is_club`,
 	"kickoff outside its season": `SELECT COUNT(*) FROM matches m JOIN seasons s ON s.id = m.season_id
-		WHERE m.kickoff NOT BETWEEN s.start_date AND s.end_date`,
-	"next match of another team or not scheduled": `SELECT COUNT(*) FROM teams t LEFT JOIN matches m ON m.id = t.next_match_id
-		WHERE m.id IS NULL OR m.status <> 'scheduled' OR t.id NOT IN (m.home_team_id, m.away_team_id)`,
+		WHERE m.kickoff < s.start_date OR m.kickoff >= s.end_date + 1`,
 	"pairing played twice in a season": `SELECT COUNT(*) FROM (SELECT 1 FROM matches
 		GROUP BY season_id, home_team_id, away_team_id HAVING COUNT(*) > 1) d`,
 }
@@ -112,7 +108,7 @@ func TestSeedIsConsistentAllYearRound(t *testing.T) {
 	} {
 		t.Run(now.Format(time.DateOnly), func(t *testing.T) {
 			if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-				player_teams, team_stats, lineups, player_stats, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
+				player_teams, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 				t.Fatalf("truncate: %v", err)
 			}
 			if err := seedAt(db, now); err != nil {
@@ -130,7 +126,7 @@ func TestSeedIsConsistentAllYearRound(t *testing.T) {
 			if n := count(t, db, `SELECT COUNT(DISTINCT status) FROM matches`); n != 5 {
 				t.Errorf("%d match statuses, want all 5", n)
 			}
-			if n := count(t, db, `SELECT COUNT(*) FROM seasons WHERE is_current AND ? BETWEEN start_date AND end_date`, now); n != 1 {
+			if n := count(t, db, `SELECT COUNT(*) FROM seasons WHERE is_current AND ?::date BETWEEN start_date AND end_date`, now); n != 1 {
 				t.Errorf("%d current seasons contain today, want 1", n)
 			}
 			checkDomainRules(t, db)
@@ -156,11 +152,11 @@ func checkDomainRules(t *testing.T, db *gorm.DB) {
 	validate(t, db, func(m *model.PlayerTeam) bool {
 		return persistence.NewPlayerTeamPersistenceMapper().ModelToDomain(m).IsValid()
 	})
-	validate(t, db, func(m *model.Lineup) bool {
-		return persistence.NewLineupPersistenceMapper().ModelToDomain(m).IsValid()
+	validate(t, db, func(m *model.Match) bool {
+		return persistence.NewMatchPersistenceMapper().ModelToDomain(m).IsValid()
 	})
-	validate(t, db, func(m *model.PlayerStat) bool {
-		return persistence.NewPlayerStatsPersistenceMapper().ModelToDomain(m).IsValid()
+	validate(t, db, func(m *model.MatchPlayer) bool {
+		return persistence.NewMatchPlayerPersistenceMapper().ModelToDomain(m).IsValid()
 	})
 }
 
@@ -197,6 +193,26 @@ func TestSeedRefusesToRunTwice(t *testing.T) {
 	}
 	if err := seedAt(db, now); !errors.Is(err, ErrAlreadySeeded) {
 		t.Errorf("second seed error = %v, want ErrAlreadySeeded", err)
+	}
+}
+
+func TestSeedKeepsExistingAccounts(t *testing.T) {
+	db := newTestDB(t)
+	now := time.Now().UTC()
+	if err := seedAt(db, now); err != nil {
+		t.Fatalf("first seed: %v", err)
+	}
+	users := count(t, db, `SELECT COUNT(*) FROM users`)
+
+	// What remains after deleting the league data
+	if err := db.Exec("TRUNCATE seasons, teams, players RESTART IDENTITY CASCADE").Error; err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if err := seedAt(db, now); err != nil {
+		t.Fatalf("second seed: %v", err)
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM users`); n != users {
+		t.Errorf("%d users, want the same %d", n, users)
 	}
 }
 

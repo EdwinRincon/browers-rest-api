@@ -24,7 +24,7 @@ func (m *TeamPersistenceMapper) DomainToModel(entity *domain.Team) *model.Team {
 		PrimaryColor:   entity.PrimaryColor,
 		SecondaryColor: entity.SecondaryColor,
 		Shield:         entity.Shield,
-		NextMatchID:    entity.NextMatchID,
+		IsClub:         entity.IsClub,
 		CreatedAt:      entity.CreatedAt,
 		UpdatedAt:      entity.UpdatedAt,
 	}
@@ -35,31 +35,17 @@ func (m *TeamPersistenceMapper) ModelToDomain(model *model.Team) *domain.Team {
 		return nil
 	}
 
-	team := &domain.Team{
+	return &domain.Team{
 		ID:             model.ID,
 		FullName:       model.FullName,
 		ShortName:      model.ShortName,
 		PrimaryColor:   model.PrimaryColor,
 		SecondaryColor: model.SecondaryColor,
 		Shield:         model.Shield,
-		NextMatchID:    model.NextMatchID,
+		IsClub:         model.IsClub,
 		CreatedAt:      model.CreatedAt,
 		UpdatedAt:      model.UpdatedAt,
 	}
-
-	// Convert NextMatch if it exists
-	if model.NextMatch != nil {
-		team.NextMatch = &domain.TeamNextMatch{
-			ID:        model.NextMatch.ID,
-			Status:    model.NextMatch.Status,
-			Kickoff:   model.NextMatch.Kickoff,
-			Location:  model.NextMatch.Location,
-			HomeGoals: model.NextMatch.HomeGoals,
-			AwayGoals: model.NextMatch.AwayGoals,
-		}
-	}
-
-	return team
 }
 
 func (m *TeamPersistenceMapper) ModelListToDomain(models []model.Team) []domain.Team {

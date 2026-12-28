@@ -63,7 +63,7 @@ func (h *ArticleHandler) CreateArticle(c *gin.Context) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("season_id", "Season not found"))
 			return
 		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "article"))
 			return
 		}
 	}
@@ -118,6 +118,7 @@ func (h *ArticleHandler) GetArticleByID(c *gin.Context) {
 // @Tags articles
 // @Accept json
 // @Produce json
+// @Param season_id query int false "Season ID"
 // @Param page query int false "Page number" default(0)
 // @Param pageSize query int false "Page size" default(10)
 // @Param sort query string false "Sort field"
@@ -127,91 +128,20 @@ func (h *ArticleHandler) GetArticleByID(c *gin.Context) {
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /articles [get]
 func (h *ArticleHandler) GetPaginatedArticles(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "created_at")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "asc"
+	params := readListParams(c, "created_at", "desc")
+	seasonID, ok := readFilterID(c, "season_id")
+	if !ok {
+		return
 	}
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	articles, total, err := h.ArticleDomainService.GetPaginatedArticles(ctx, sort, order, page, pageSize)
+	articles, total, err := h.ArticleDomainService.GetPaginatedArticles(ctx, seasonID, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
-	}
-
-	response := helper.PaginatedResponse{
-		Items:      h.ArticleMapper.DomainListToDTO(articles),
-		TotalCount: total,
-	}
-
-	helper.WriteSuccessResponse(c, http.StatusOK, response, "Articles retrieved successfully")
-}
-
-// GetArticlesBySeasonID godoc
-// @Summary      Get articles by season ID
-// @Description  Retrieves a paginated list of articles for a specific season
-// @Tags         articles
-// @ID           getArticlesBySeasonID
-// @Param        id        path      int     true   "Season ID"
-// @Param        page      query     int     false  "Page number (0-based)"
-// @Param        pageSize  query     int     false  "Number of items per page (default 10)"
-// @Param        sort      query     string  false  "Sort field (e.g., title, date, created_at)"
-// @Param        order     query     string  false  "Sort order (asc/desc)"
-// @Success      200       {object}  map[string]interface{} "Articles retrieved successfully"
-// @Failure      400       {object}  helper.AppError "Invalid input"
-// @Failure      404       {object}  helper.AppError "Season not found"
-// @Failure      500       {object}  helper.AppError "Internal server error"
-// @Router       /seasons/{id}/articles [get]
-func (h *ArticleHandler) GetArticlesBySeasonID(c *gin.Context) {
-	seasonIDStr := c.Param("id")
-	seasonID, err := strconv.ParseUint(seasonIDStr, 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid season ID format"))
-		return
-	}
-
-	sort := c.DefaultQuery("sort", "created_at")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "asc"
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	articles, total, err := h.ArticleDomainService.GetArticlesBySeasonID(ctx, seasonID, sort, order, page, pageSize)
-	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrSeasonNotFound):
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
-			return
-		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-			return
-		}
 	}
 
 	response := helper.PaginatedResponse{
@@ -262,7 +192,7 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("article"))
 			return
 		}
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		helper.WriteErrorResponse(c, domainError(err, "article"))
 		return
 	}
 
@@ -279,7 +209,7 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("season_id", "Season not found"))
 			return
 		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "article"))
 			return
 		}
 	}
@@ -312,7 +242,7 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 
 	err = h.ArticleDomainService.DeleteArticle(ctx, id)
 	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		helper.WriteErrorResponse(c, domainError(err, "article"))
 		return
 	}
 

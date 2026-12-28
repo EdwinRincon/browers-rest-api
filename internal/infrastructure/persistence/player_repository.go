@@ -11,23 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	// PreloadPlayerTeamsTeam is the relation path to preload the Team via PlayerTeam
-	PreloadPlayerTeamsTeam = "PlayerTeams.Team"
-
-	WhereIDEquals       = "id = ?"
-	WhereNickNameEquals = "nick_name = ?"
-)
-
-type PlayerRepository interface {
-	CreatePlayer(ctx context.Context, player *domain.Player) error
-	GetPlayerByID(ctx context.Context, id uint64) (*domain.Player, error)
-	GetPlayerByNickName(ctx context.Context, nickName string) (*domain.Player, error)
-	GetPaginatedPlayers(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Player, int64, error)
-	UpdatePlayer(ctx context.Context, id uint64, player *domain.Player) error
-	DeletePlayer(ctx context.Context, id uint64) error
-}
-
 type PlayerRepositoryImpl struct {
 	db     *gorm.DB
 	mapper *persistence.PlayerPersistenceMapper
@@ -43,8 +26,7 @@ func NewPlayerRepository(db *gorm.DB) domain.PlayerRepository {
 func (pr *PlayerRepositoryImpl) GetPlayerByNickName(ctx context.Context, nickName string) (*domain.Player, error) {
 	var player model.Player
 	result := pr.db.WithContext(ctx).
-		Preload(PreloadPlayerTeamsTeam).
-		Where(WhereNickNameEquals, nickName).
+		Where("nick_name = ?", nickName).
 		First(&player)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -56,12 +38,11 @@ func (pr *PlayerRepositoryImpl) GetPlayerByNickName(ctx context.Context, nickNam
 	return pr.mapper.ModelToDomain(&player), nil
 }
 
-// GetPlayerByID retrieves a player by their ID with preloaded relations.
+// GetPlayerByID retrieves a player by their ID.
 func (pr *PlayerRepositoryImpl) GetPlayerByID(ctx context.Context, id uint64) (*domain.Player, error) {
 	var player model.Player
 	result := pr.db.WithContext(ctx).
-		Preload(PreloadPlayerTeamsTeam).
-		Where(WhereIDEquals, id).
+		Where(whereID, id).
 		First(&player)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -73,49 +54,16 @@ func (pr *PlayerRepositoryImpl) GetPlayerByID(ctx context.Context, id uint64) (*
 	return pr.mapper.ModelToDomain(&player), nil
 }
 
-// GetPaginatedPlayers retrieves a paginated list of players with their teams and total count.
+// GetPaginatedPlayers retrieves a paginated list of players and the total count.
 func (pr *PlayerRepositoryImpl) GetPaginatedPlayers(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Player, int64, error) {
-	var players []model.Player
-	var total int64
-
-	// Count total records
-	countQuery := pr.db.WithContext(ctx).Model(&model.Player{})
-	if err := countQuery.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting total players: %w", err)
-	}
-
-	// Build the data query with eager loading
-	query := pr.db.WithContext(ctx).Model(&model.Player{}).
-		Preload(PreloadPlayerTeamsTeam)
-
-	// Apply sorting (safe and validated)
-	col, raw, err := BuildOrderClause(EntityPlayer, sort, order)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-	}
-
-	if raw != "" {
-		query = query.Order(raw)
-	} else {
-		query = query.Order(col)
-	}
-
-	// Apply pagination
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	// Execute the query
-	if err := query.Find(&players).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching players: %w", err)
-	}
-
-	return pr.mapper.ModelListToDomain(players), total, nil
+	players, total, err := findPage[model.Player](pr.db.WithContext(ctx), EntityPlayer, sort, order, page, pageSize)
+	return pr.mapper.ModelListToDomain(players), total, err
 }
 
 func (pr *PlayerRepositoryImpl) CreatePlayer(ctx context.Context, player *domain.Player) error {
 	modelPlayer := pr.mapper.DomainToModel(player)
 	if err := pr.db.WithContext(ctx).Create(modelPlayer).Error; err != nil {
-		return fmt.Errorf("failed to create player: %w", err)
+		return translateWriteError(err)
 	}
 
 	*player = *pr.mapper.ModelToDomain(modelPlayer)
@@ -124,13 +72,14 @@ func (pr *PlayerRepositoryImpl) CreatePlayer(ctx context.Context, player *domain
 
 func (pr *PlayerRepositoryImpl) UpdatePlayer(ctx context.Context, id uint64, player *domain.Player) error {
 	modelPlayer := pr.mapper.DomainToModel(player)
-	return pr.db.WithContext(ctx).
+	err := pr.db.WithContext(ctx).
 		Model(&model.Player{}).
-		Where(WhereIDEquals, id).
+		Where(whereID, id).
 		Select("*").
 		Updates(modelPlayer).Error
+	return translateWriteError(err)
 }
 
 func (pr *PlayerRepositoryImpl) DeletePlayer(ctx context.Context, id uint64) error {
-	return pr.db.WithContext(ctx).Delete(&model.Player{}, id).Error
+	return translateDeleteError(pr.db.WithContext(ctx).Delete(&model.Player{}, id).Error)
 }

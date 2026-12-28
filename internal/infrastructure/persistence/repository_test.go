@@ -2,7 +2,6 @@ package persistence_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -33,8 +32,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 	}
 
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger:                                   logger.Default.LogMode(logger.Silent),
-		DisableForeignKeyConstraintWhenMigrating: true,
+		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	if err != nil {
 		t.Fatalf("open database: %v", err)
@@ -50,7 +48,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("migrate: %v", migrateErr)
 	}
 	if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-		player_teams, team_stats, lineups, player_stats, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
+		player_teams, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	return db
@@ -59,7 +57,34 @@ func newTestDB(t *testing.T) *gorm.DB {
 func newMatch(kickoff time.Time) *domain.Match {
 	return &domain.Match{
 		Status: "scheduled", Kickoff: kickoff, Location: "Home Ground",
-		HomeGoals: 1, AwayGoals: 2, HomeTeamID: 3, AwayTeamID: 4, SeasonID: 1,
+		HomeGoals: 1, AwayGoals: 2, HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1,
+	}
+}
+
+// createLeague creates the current season 2030, the teams 1 to 3 and the players 1 to 6:
+// two per team, with the numbers 1 and 2.
+func createLeague(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	ctx := context.Background()
+	if err := persistence.NewSeasonRepository(db).CreateSeason(ctx, newSeason(2030, true)); err != nil {
+		t.Fatalf("create season: %v", err)
+	}
+	for i := range 3 {
+		name := string(rune('A' + i))
+		team := &domain.Team{FullName: "Team " + name, ShortName: "T" + name, PrimaryColor: "#000000", SecondaryColor: "#ffffff", Shield: "https://example.com/s.png"}
+		if err := persistence.NewTeamRepository(db).CreateTeam(ctx, team); err != nil {
+			t.Fatalf("create team: %v", err)
+		}
+		for number := uint8(1); number <= 2; number++ {
+			player := &domain.Player{NickName: name + string(rune('0'+number)), Height: 180, Country: "CO", Foot: "R", Position: "del"}
+			if err := persistence.NewPlayerRepository(db).CreatePlayer(ctx, player); err != nil {
+				t.Fatalf("create player: %v", err)
+			}
+			place := &domain.PlayerTeam{PlayerID: player.ID, TeamID: team.ID, SeasonID: 1, SquadNumber: &number}
+			if err := persistence.NewPlayerTeamRepository(db).Create(ctx, place); err != nil {
+				t.Fatalf("create squad place: %v", err)
+			}
+		}
 	}
 }
 
@@ -79,6 +104,7 @@ func currentSeasonIDs(t *testing.T, db *gorm.DB) []uint64 {
 
 func TestGetNextMatchByTeamIDReturnsEarliestUpcomingMatch(t *testing.T) {
 	db := newTestDB(t)
+	createLeague(t, db)
 	repo := persistence.NewMatchRepository(db)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -95,7 +121,7 @@ func TestGetNextMatchByTeamIDReturnsEarliestUpcomingMatch(t *testing.T) {
 		}
 	}
 
-	got, err := repo.GetNextMatchByTeamID(ctx, 3)
+	got, err := repo.GetNextMatchByTeamID(ctx, 1)
 	if err != nil {
 		t.Fatalf("GetNextMatchByTeamID: %v", err)
 	}
@@ -106,6 +132,7 @@ func TestGetNextMatchByTeamIDReturnsEarliestUpcomingMatch(t *testing.T) {
 
 func TestCreateMatchStoresKickoffInUTC(t *testing.T) {
 	db := newTestDB(t)
+	createLeague(t, db)
 	repo := persistence.NewMatchRepository(db)
 	ctx := context.Background()
 	kickoff := time.Date(2030, 5, 1, 20, 0, 0, 0, time.FixedZone("COT", -5*60*60))
@@ -124,6 +151,7 @@ func TestCreateMatchStoresKickoffInUTC(t *testing.T) {
 
 func TestUpdateMatchPersistsZeroGoals(t *testing.T) {
 	db := newTestDB(t)
+	createLeague(t, db)
 	repo := persistence.NewMatchRepository(db)
 	ctx := context.Background()
 
@@ -154,16 +182,17 @@ func TestUpdateMatchPersistsZeroGoals(t *testing.T) {
 
 func TestCreateReturnsGeneratedID(t *testing.T) {
 	db := newTestDB(t)
+	createLeague(t, db)
+	if err := db.Create(&model.Role{Name: domain.RoleTeam}).Error; err != nil {
+		t.Fatalf("create role: %v", err)
+	}
 	ctx := context.Background()
 
 	match := newMatch(time.Now())
 	season := newSeason(2025, false)
 	article := &domain.Article{Title: "Title", Content: "Content", Date: time.Now(), SeasonID: 1}
-	lineup := &domain.Lineup{Position: "por", PlayerID: 1, MatchID: 1}
-	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Age: 20, SquadNumber: 9, Position: "del"}
+	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Position: "del"}
 	user := &domain.User{Name: "Ana", LastName: "Diaz", Username: "ana@example.com", RoleID: 1}
-	playerStat := &domain.PlayerStat{PlayerID: 1, MatchID: 1, SeasonID: 1}
-	teamStats := &domain.TeamStats{TeamID: 1, SeasonID: 1}
 
 	tests := []struct {
 		name   string
@@ -173,11 +202,8 @@ func TestCreateReturnsGeneratedID(t *testing.T) {
 		{"match", func() error { return persistence.NewMatchRepository(db).CreateMatch(ctx, match) }, func() bool { return match.ID != 0 }},
 		{"season", func() error { return persistence.NewSeasonRepository(db).CreateSeason(ctx, season) }, func() bool { return season.ID != 0 }},
 		{"article", func() error { return persistence.NewArticleRepository(db).CreateArticle(ctx, article) }, func() bool { return article.ID != 0 }},
-		{"lineup", func() error { return persistence.NewLineupRepository(db).CreateLineup(ctx, lineup) }, func() bool { return lineup.ID != 0 }},
 		{"player", func() error { return persistence.NewPlayerRepository(db).CreatePlayer(ctx, player) }, func() bool { return player.ID != 0 }},
 		{"user", func() error { return persistence.NewUserRepository(db).CreateUser(ctx, user) }, func() bool { return user.ID != "" }},
-		{"player stat", func() error { return persistence.NewPlayerStatsRepository(db).CreatePlayerStat(ctx, playerStat) }, func() bool { return playerStat.ID != 0 }},
-		{"team stats", func() error { return persistence.NewTeamStatsRepository(db).CreateTeamStats(ctx, teamStats) }, func() bool { return teamStats.ID != 0 }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -272,8 +298,9 @@ func TestSetCurrentSeasonConcurrentCallsLeaveOneCurrentSeason(t *testing.T) {
 
 func TestDatabaseRejectsSecondCurrentSeason(t *testing.T) {
 	db := newTestDB(t)
-	first := model.Season{Year: 2024, IsCurrent: true}
-	second := model.Season{Year: 2025, IsCurrent: true}
+	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	first := model.Season{Year: 2024, StartDate: start, EndDate: start.AddDate(0, 10, 0), IsCurrent: true}
+	second := model.Season{Year: 2025, StartDate: start, EndDate: start.AddDate(0, 10, 0), IsCurrent: true}
 	if err := db.Create(&first).Error; err != nil {
 		t.Fatalf("create first season: %v", err)
 	}
@@ -331,95 +358,5 @@ func TestOnlyRevokeSessionsChangesTheSessionVersion(t *testing.T) {
 	}
 	if got.SessionVersion != 1 || got.Name != "Anna" || got.CreatedAt.IsZero() {
 		t.Errorf("version = %d, name = %q, created = %v; want 1, Anna and a creation date", got.SessionVersion, got.Name, got.CreatedAt)
-	}
-}
-
-func TestPlayerTeamStoresDates(t *testing.T) {
-	db := newTestDB(t)
-	repo := persistence.NewPlayerTeamRepository(db)
-	ctx := context.Background()
-	madrid := time.FixedZone("CEST", 2*60*60)
-	start := time.Date(2025, 9, 1, 0, 0, 0, 0, madrid)
-	end := time.Date(2026, 6, 30, 0, 0, 0, 0, madrid)
-	playerTeam := &domain.PlayerTeam{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: start, EndDate: &end}
-
-	if err := repo.Create(ctx, playerTeam); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-	assertDates := func(wantStart time.Time, wantEnd *time.Time) {
-		t.Helper()
-		got, err := repo.GetPlayerTeamByID(ctx, playerTeam.ID)
-		if err != nil || got == nil {
-			t.Fatalf("get: %v, %v", got, err)
-		}
-		if !got.StartDate.Equal(wantStart) {
-			t.Errorf("start date = %v, want %v", got.StartDate, wantStart)
-		}
-		if (got.EndDate == nil) != (wantEnd == nil) || (wantEnd != nil && !got.EndDate.Equal(*wantEnd)) {
-			t.Errorf("end date = %v, want %v", got.EndDate, wantEnd)
-		}
-	}
-	assertDates(start, &end)
-
-	playerTeam.StartDate = start.AddDate(0, 1, 0)
-	playerTeam.EndDate = nil
-	if err := repo.UpdatePlayerTeam(ctx, playerTeam); err != nil {
-		t.Fatalf("update: %v", err)
-	}
-	assertDates(start.AddDate(0, 1, 0), nil)
-}
-
-func TestPlayerTeamOverlapComparesInstants(t *testing.T) {
-	db := newTestDB(t)
-	repo := persistence.NewPlayerTeamRepository(db)
-	ctx := context.Background()
-	end := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	stored := &domain.PlayerTeam{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: end.AddDate(0, -3, 0), EndDate: &end}
-	if err := repo.Create(ctx, stored); err != nil {
-		t.Fatalf("create: %v", err)
-	}
-
-	// 01:00 in UTC+2 is one hour before the stored end date
-	start := time.Date(2026, 1, 1, 1, 0, 0, 0, time.FixedZone("CEST", 2*60*60))
-	overlaps, err := repo.CheckOverlappingDates(ctx, domain.OverlapCheckData{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: start})
-	if err != nil || !overlaps {
-		t.Errorf("overlap = %v, %v; want true", overlaps, err)
-	}
-	overlaps, err = repo.CheckOverlappingDates(ctx, domain.OverlapCheckData{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: end.AddDate(0, 0, 1)})
-	if err != nil || overlaps {
-		t.Errorf("overlap after the end date = %v, %v; want false", overlaps, err)
-	}
-}
-
-func TestPlayerStatsIncludeRelationsAndRejectDuplicates(t *testing.T) {
-	db := newTestDB(t)
-	ctx := context.Background()
-	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Age: 20, SquadNumber: 9, Position: "del"}
-	if err := persistence.NewPlayerRepository(db).CreatePlayer(ctx, player); err != nil {
-		t.Fatalf("create player: %v", err)
-	}
-	if err := persistence.NewMatchRepository(db).CreateMatch(ctx, newMatch(time.Now())); err != nil {
-		t.Fatalf("create match: %v", err)
-	}
-	if err := persistence.NewSeasonRepository(db).CreateSeason(ctx, newSeason(2025, false)); err != nil {
-		t.Fatalf("create season: %v", err)
-	}
-	repo := persistence.NewPlayerStatsRepository(db)
-	newStat := func() *domain.PlayerStat { return &domain.PlayerStat{PlayerID: 1, MatchID: 1, SeasonID: 1} }
-	if err := repo.CreatePlayerStat(ctx, newStat()); err != nil {
-		t.Fatalf("create player stat: %v", err)
-	}
-
-	stats, _, err := repo.GetPaginatedPlayerStats(ctx, "", "", 0, 10)
-	if err != nil || len(stats) != 1 {
-		t.Fatalf("stats = %v, %v; want one", stats, err)
-	}
-	got := stats[0]
-	if got.Player == nil || got.Player.NickName != "Nick" || got.Match == nil || got.Season == nil || got.Season.Year != 2025 || got.Team != nil {
-		t.Errorf("relations = %+v", got)
-	}
-
-	if err := repo.CreatePlayerStat(ctx, newStat()); !errors.Is(err, domain.ErrRecordAlreadyExists) {
-		t.Errorf("duplicate error = %v, want ErrRecordAlreadyExists", err)
 	}
 }

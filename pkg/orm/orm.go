@@ -30,32 +30,30 @@ func GetDBInstance() (*gorm.DB, error) {
 }
 
 func initializeDatabase() error {
-	dsn, err := config.GetDBURL()
-	if err != nil {
-		return fmt.Errorf("error getting database URL: %w", err)
-	}
-
-	sqlDB, err := openSQLConnection(dsn)
-	if err != nil {
-		return err
-	}
-
-	gormDB, err := openGormConnection(sqlDB)
+	gormDB, err := open()
 	if err != nil {
 		return err
 	}
 	instance = gormDB
 
-	configureConnectionPool(sqlDB)
-
 	if err := Migrate(gormDB); err != nil {
 		return err
 	}
-	if err := EnsureRoles(gormDB); err != nil {
-		return err
-	}
+	return EnsureRoles(gormDB)
+}
 
-	return nil
+// open connects to the configured database without changing its schema.
+func open() (*gorm.DB, error) {
+	dsn, err := config.GetDBURL()
+	if err != nil {
+		return nil, fmt.Errorf("error getting database URL: %w", err)
+	}
+	sqlDB, err := openSQLConnection(dsn)
+	if err != nil {
+		return nil, err
+	}
+	configureConnectionPool(sqlDB)
+	return openGormConnection(sqlDB)
 }
 
 func openSQLConnection(dsn string) (*sql.DB, error) {
@@ -67,11 +65,7 @@ func openSQLConnection(dsn string) (*sql.DB, error) {
 }
 
 func openGormConnection(sqlDB *sql.DB) (*gorm.DB, error) {
-	gormConfig := &gorm.Config{
-		Logger:                                   NewContextAwareGormLogger(),
-		DisableForeignKeyConstraintWhenMigrating: true, // Disable FK constraints during migration
-	}
-
+	gormConfig := &gorm.Config{Logger: NewContextAwareGormLogger()}
 	gormDB, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), gormConfig)
 	if err != nil {
 		return nil, fmt.Errorf("error opening GORM connection: %w", err)
@@ -85,58 +79,23 @@ func configureConnectionPool(sqlDB *sql.DB) {
 	sqlDB.SetConnMaxLifetime(time.Hour)
 }
 
-// Migrate creates or updates the database schema.
+// Migrate creates or updates the database schema. A failure leaves it as it was.
 func Migrate(db *gorm.DB) error {
-	// Migrate tables in dependency order to avoid foreign key constraint errors
-	// Migrate each table individually to avoid GORM processing relationships prematurely
-
-	// Step 1: Base tables with no foreign key dependencies
-	if err := db.AutoMigrate(&model.Role{}); err != nil {
-		return fmt.Errorf("error migrating role table: %w", err)
-	}
-	if err := db.AutoMigrate(&model.Season{}); err != nil {
-		return fmt.Errorf("error migrating season table: %w", err)
-	}
-	if err := db.AutoMigrate(&model.Team{}); err != nil {
-		return fmt.Errorf("error migrating team table: %w", err)
-	}
-
-	// Step 2: Tables that depend on base tables
-	if err := db.AutoMigrate(&model.User{}); err != nil {
-		return fmt.Errorf("error migrating user table: %w", err)
-	}
-	if err := db.AutoMigrate(&model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{}); err != nil {
-		return fmt.Errorf("error migrating authentication tables: %w", err)
-	}
-	if err := db.AutoMigrate(&model.Article{}); err != nil {
-		return fmt.Errorf("error migrating article table: %w", err)
-	}
-
-	// Step 3: Player
-	if err := db.AutoMigrate(&model.Player{}); err != nil {
-		return fmt.Errorf("error migrating player table: %w", err)
-	}
-
-	// Step 4: Tables that depend on Team, Season, and Player
-	if err := db.AutoMigrate(&model.Match{}); err != nil {
-		return fmt.Errorf("error migrating match table: %w", err)
-	}
-	if err := db.AutoMigrate(&model.PlayerTeam{}); err != nil {
-		return fmt.Errorf("error migrating player_team table: %w", err)
-	}
-	if err := db.AutoMigrate(&model.TeamStat{}); err != nil {
-		return fmt.Errorf("error migrating team_stat table: %w", err)
-	}
-
-	// Step 5: Tables that depend on Match
-	if err := db.AutoMigrate(&model.Lineup{}); err != nil {
-		return fmt.Errorf("error migrating lineup table: %w", err)
-	}
-	if err := db.AutoMigrate(&model.PlayerStat{}); err != nil {
-		return fmt.Errorf("error migrating player_stat table: %w", err)
-	}
-
-	return nil
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := upgradeOldSchema(tx); err != nil {
+			return err
+		}
+		// Each table goes after the ones that its foreign keys reference
+		err := tx.AutoMigrate(
+			&model.Role{}, &model.User{}, &model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{},
+			&model.Season{}, &model.Team{}, &model.Player{}, &model.PlayerTeam{},
+			&model.Match{}, &model.MatchPlayer{}, &model.Article{},
+		)
+		if err != nil {
+			return fmt.Errorf("error migrating the schema: %w", err)
+		}
+		return nil
+	})
 }
 
 // EnsureRoles creates the roles that accounts can have, unless they exist.

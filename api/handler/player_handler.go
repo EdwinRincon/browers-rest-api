@@ -15,17 +15,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const defaultPlayerSort = "created_at"
-
 type PlayerHandler struct {
-	PlayerDomainService *domainservice.PlayerDomainService
-	PlayerMapper        *httpMapper.PlayerHTTPMapper
+	PlayerDomainService     *domainservice.PlayerDomainService
+	StatisticsDomainService *domainservice.StatisticsDomainService
+	PlayerMapper            *httpMapper.PlayerHTTPMapper
 }
 
-func NewPlayerHandler(playerDomainService *domainservice.PlayerDomainService) *PlayerHandler {
+func NewPlayerHandler(playerDomainService *domainservice.PlayerDomainService, statisticsDomainService *domainservice.StatisticsDomainService) *PlayerHandler {
 	return &PlayerHandler{
-		PlayerDomainService: playerDomainService,
-		PlayerMapper:        httpMapper.NewPlayerHTTPMapper(),
+		PlayerDomainService:     playerDomainService,
+		StatisticsDomainService: statisticsDomainService,
+		PlayerMapper:            httpMapper.NewPlayerHTTPMapper(),
 	}
 }
 
@@ -68,7 +68,7 @@ func (h *PlayerHandler) CreatePlayer(c *gin.Context) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("player", "Invalid player data"))
 			return
 		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "player"))
 			return
 		}
 	}
@@ -110,9 +110,7 @@ func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 		return
 	}
 
-	playerResponse := h.PlayerMapper.DomainToPublicDTO(player)
-
-	helper.WriteSuccessResponse(c, http.StatusOK, playerResponse, "Player retrieved successfully")
+	h.writePublicPlayer(ctx, c, player)
 }
 
 // GetPlayerByNickName godoc
@@ -143,34 +141,17 @@ func (h *PlayerHandler) GetPlayerByNickName(c *gin.Context) {
 		return
 	}
 
-	playerResponse := h.PlayerMapper.DomainToPublicDTO(player)
-
-	helper.WriteSuccessResponse(c, http.StatusOK, playerResponse, "Player retrieved successfully")
+	h.writePublicPlayer(ctx, c, player)
 }
 
-// GetPublicPlayers godoc
-// @Summary Get the public profile of the players
-// @Description Retrieve players with pagination, optional sorting, and ordering.
-// @Tags players
-// @Accept json
-// @Produce json
-// @Param page query int false "Page number" default(0)
-// @Param pageSize query int false "Page size" default(10)
-// @Param sort query string false "Sort field"
-// @Param order query string false "Sort order" Enums(asc, desc) default(desc)
-// @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.PublicPlayerResponse, totalCount=int}}
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /players [get]
-func (h *PlayerHandler) GetPublicPlayers(c *gin.Context) {
-	sort := c.DefaultQuery("sort", defaultPlayerSort)
-	// The order would reveal the personal data that the public profile leaves out
-	if sort == "age" || sort == "injured" {
-		sort = defaultPlayerSort
+// writePublicPlayer responds with what visitors can see of a player.
+func (h *PlayerHandler) writePublicPlayer(ctx context.Context, c *gin.Context, player *domain.Player) {
+	career, err := h.StatisticsDomainService.GetPlayerCareer(ctx, player.ID)
+	if err != nil {
+		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		return
 	}
-	h.writePlayers(c, sort, func(players []domain.Player) any {
-		return h.PlayerMapper.DomainListToPublicDTO(players)
-	})
+	helper.WriteSuccessResponse(c, http.StatusOK, h.PlayerMapper.DomainToPublicDTO(player, career), "Player retrieved successfully")
 }
 
 // GetPaginatedPlayers godoc
@@ -189,42 +170,22 @@ func (h *PlayerHandler) GetPublicPlayers(c *gin.Context) {
 // @Router /admin/players [get]
 // @Security BearerAuth
 func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
-	h.writePlayers(c, c.DefaultQuery("sort", defaultPlayerSort), func(players []domain.Player) any {
-		return h.PlayerMapper.DomainListToDTO(players)
-	})
-}
-
-// writePlayers responds with a page of players in the format that toDTO returns.
-func (h *PlayerHandler) writePlayers(c *gin.Context, sort string, toDTO func([]domain.Player) any) {
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "asc"
-	}
+	params := readListParams(c, "created_at", "desc")
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	players, total, err := h.PlayerDomainService.GetPaginatedPlayers(ctx, sort, order, page, pageSize)
+	players, total, err := h.PlayerDomainService.GetPaginatedPlayers(ctx, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}
 
 	response := helper.PaginatedResponse{
-		Items:      toDTO(players),
+		Items:      h.PlayerMapper.DomainListToDTO(players),
 		TotalCount: total,
 	}
-
 	helper.WriteSuccessResponse(c, http.StatusOK, response, "Players retrieved successfully")
 }
 
@@ -269,7 +230,7 @@ func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 		} else if errors.Is(err, domain.ErrInvalidData) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))
 		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "player"))
 		}
 		return
 	}
@@ -285,7 +246,7 @@ func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 		} else if errors.Is(err, domain.ErrInvalidData) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("player", "Invalid player data"))
 		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "player"))
 		}
 		return
 	}
@@ -319,7 +280,7 @@ func (h *PlayerHandler) DeletePlayer(c *gin.Context) {
 	defer cancel()
 	err = h.PlayerDomainService.DeletePlayer(ctx, id)
 	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		helper.WriteErrorResponse(c, domainError(err, "player"))
 		return
 	}
 

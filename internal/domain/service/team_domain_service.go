@@ -63,20 +63,16 @@ func (s *TeamDomainService) GetTeamByID(ctx context.Context, id uint64) (*domain
 	return team, nil
 }
 
-func (s *TeamDomainService) GetTeamByName(ctx context.Context, name string) (*domain.Team, error) {
-	if name == "" {
-		return nil, fmt.Errorf("team name cannot be empty")
-	}
-
-	team, err := s.teamRepository.GetTeamByName(ctx, name)
+// GetClub retrieves the team of the club that owns the website.
+func (s *TeamDomainService) GetClub(ctx context.Context) (*domain.Team, error) {
+	club, err := s.teamRepository.GetClub(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get team by name: %w", err)
+		return nil, err
 	}
-	if team == nil {
+	if club == nil {
 		return nil, domain.ErrRecordNotFound
 	}
-
-	return team, nil
+	return club, nil
 }
 
 func (s *TeamDomainService) GetPaginatedTeams(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Team, int64, error) {

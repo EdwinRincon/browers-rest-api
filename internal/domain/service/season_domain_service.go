@@ -68,24 +68,6 @@ func (s *SeasonDomainService) GetSeasonByID(ctx context.Context, id uint64) (*do
 	return season, nil
 }
 
-// GetSeasonByYear retrieves a season by year.
-func (s *SeasonDomainService) GetSeasonByYear(ctx context.Context, year uint16) (*domain.Season, error) {
-	if year == 0 {
-		return nil, domain.ErrInvalidData
-	}
-
-	season, err := s.seasonRepository.GetSeasonByYear(ctx, year)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get season by year: %w", err)
-	}
-
-	if season == nil {
-		return nil, domain.ErrRecordNotFound
-	}
-
-	return season, nil
-}
-
 // GetCurrentSeason retrieves the current active season.
 func (s *SeasonDomainService) GetCurrentSeason(ctx context.Context) (*domain.Season, error) {
 	season, err := s.seasonRepository.GetCurrentSeason(ctx)
@@ -170,12 +152,12 @@ func (s *SeasonDomainService) DeleteSeason(ctx context.Context, id uint64) error
 		return fmt.Errorf("failed to get season: %w", err)
 	}
 	if season == nil {
-		return fmt.Errorf("season with ID %d not found", id)
+		return domain.ErrRecordNotFound
 	}
 
 	// Business rule: Cannot delete current season
 	if season.IsCurrent {
-		return fmt.Errorf("cannot delete current season")
+		return domain.ErrCurrentSeason
 	}
 
 	return s.seasonRepository.DeleteSeason(ctx, id)

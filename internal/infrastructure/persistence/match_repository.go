@@ -13,21 +13,23 @@ import (
 )
 
 type MatchRepositoryImpl struct {
-	db     *gorm.DB
-	mapper *persistence.MatchPersistenceMapper
+	db           *gorm.DB
+	mapper       *persistence.MatchPersistenceMapper
+	playerMapper *persistence.MatchPlayerPersistenceMapper
 }
 
 func NewMatchRepository(db *gorm.DB) domain.MatchRepository {
 	return &MatchRepositoryImpl{
-		db:     db,
-		mapper: persistence.NewMatchPersistenceMapper(),
+		db:           db,
+		mapper:       persistence.NewMatchPersistenceMapper(),
+		playerMapper: persistence.NewMatchPlayerPersistenceMapper(),
 	}
 }
 
 func (mr *MatchRepositoryImpl) CreateMatch(ctx context.Context, match *domain.Match) error {
 	modelMatch := mr.mapper.DomainToModel(match)
 	if err := mr.db.WithContext(ctx).Create(modelMatch).Error; err != nil {
-		return fmt.Errorf("failed to create match: %w", err)
+		return translateWriteError(err)
 	}
 
 	*match = *mr.mapper.ModelToDomain(modelMatch)
@@ -54,156 +56,17 @@ func (mr *MatchRepositoryImpl) GetMatchByID(ctx context.Context, id uint64) (*do
 	return mr.mapper.ModelToDomain(&match), nil
 }
 
-// GetDetailedMatchByID retrieves a match with all relationships loaded
-func (mr *MatchRepositoryImpl) GetDetailedMatchByID(ctx context.Context, id uint64) (*domain.Match, error) {
-	var match model.Match
-	result := mr.db.WithContext(ctx).
-		Preload("Season").
-		Preload("HomeTeam").
-		Preload("AwayTeam").
-		Preload("MVPPlayer").
-		Preload("Lineups").
-		Preload("Lineups.Player").
-		Preload("PlayerStats").
-		Preload("PlayerStats.Player").
-		Where(whereID, id).
-		First(&match)
-
-	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		return nil, nil
+// GetPaginatedMatches retrieves one page of the matches that pass the filter
+func (mr *MatchRepositoryImpl) GetPaginatedMatches(ctx context.Context, filter domain.MatchFilter, sort string, order string, page int, pageSize int) ([]domain.Match, int64, error) {
+	query := whereOptional(mr.db.WithContext(ctx), "season_id", filter.SeasonID)
+	if filter.TeamID != nil {
+		query = query.Where("? IN (home_team_id, away_team_id)", *filter.TeamID)
 	}
-	if result.Error != nil {
-		return nil, fmt.Errorf("error getting detailed match by ID: %w", result.Error)
+	if filter.Status != "" {
+		query = query.Where("status = ?", filter.Status)
 	}
-	return mr.mapper.ModelToDomain(&match), nil
-}
-
-// GetPaginatedMatches retrieves paginated matches with sorting and ordering
-func (mr *MatchRepositoryImpl) GetPaginatedMatches(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Match, int64, error) {
-	var matches []model.Match
-	var total int64
-
-	// Count total records
-	countQuery := mr.db.WithContext(ctx).Model(&model.Match{})
-	if err := countQuery.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting total matches: %w", err)
-	}
-
-	// Build the data query with eager loading
-	query := mr.db.WithContext(ctx).Model(&model.Match{}).
-		Preload("Season").
-		Preload("HomeTeam").
-		Preload("AwayTeam").
-		Preload("MVPPlayer")
-
-	// Apply sorting (safe and validated)
-	col, raw, err := BuildOrderClause(EntityMatch, sort, order)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-	}
-
-	if raw != "" {
-		query = query.Order(raw)
-	} else {
-		query = query.Order(col)
-	}
-
-	// Apply pagination
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	// Execute the query
-	if err := query.Find(&matches).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching matches: %w", err)
-	}
-
-	return mr.mapper.ModelListToDomain(matches), total, nil
-}
-
-// GetMatchesBySeasonID retrieves matches for a specific season with pagination
-func (mr *MatchRepositoryImpl) GetMatchesBySeasonID(ctx context.Context, seasonID uint64, sort string, order string, page int, pageSize int) ([]domain.Match, int64, error) {
-	var matches []model.Match
-	var total int64
-
-	// Count total records for this season
-	countQuery := mr.db.WithContext(ctx).Model(&model.Match{}).Where("season_id = ?", seasonID)
-	if err := countQuery.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting matches for season: %w", err)
-	}
-
-	// Build the data query
-	query := mr.db.WithContext(ctx).Model(&model.Match{}).
-		Preload("HomeTeam").
-		Preload("AwayTeam").
-		Preload("Season").
-		Where("season_id = ?", seasonID)
-
-	// Apply sorting (safe and validated)
-	col, raw, err := BuildOrderClause(EntityMatch, sort, order)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-	}
-
-	if raw != "" {
-		query = query.Order(raw)
-	} else {
-		query = query.Order(col)
-	}
-
-	// Apply pagination
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	// Execute the query
-	if err := query.Find(&matches).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching matches by season: %w", err)
-	}
-
-	return mr.mapper.ModelListToDomain(matches), total, nil
-}
-
-// GetMatchesByTeamID retrieves matches where a specific team is home or away
-func (mr *MatchRepositoryImpl) GetMatchesByTeamID(ctx context.Context, teamID uint64, sort string, order string, page int, pageSize int) ([]domain.Match, int64, error) {
-	var matches []model.Match
-	var total int64
-
-	// Count total records for this team
-	countQuery := mr.db.WithContext(ctx).Model(&model.Match{}).
-		Where("home_team_id = ? OR away_team_id = ?", teamID, teamID)
-
-	if err := countQuery.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting matches for team: %w", err)
-	}
-
-	// Build the data query
-	query := mr.db.WithContext(ctx).Model(&model.Match{}).
-		Preload("HomeTeam").
-		Preload("AwayTeam").
-		Preload("Season").
-		Where("home_team_id = ? OR away_team_id = ?", teamID, teamID)
-
-	// Apply sorting (safe and validated)
-	col, raw, err := BuildOrderClause(EntityMatch, sort, order)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-	}
-
-	if raw != "" {
-		query = query.Order(raw)
-	} else {
-		query = query.Order(col)
-	}
-
-	// Apply pagination
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	// Execute the query
-	if err := query.Find(&matches).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching matches by team: %w", err)
-	}
-
-	return mr.mapper.ModelListToDomain(matches), total, nil
+	matches, total, err := findPage[model.Match](query, EntityMatch, sort, order, page, pageSize, "Season", "HomeTeam", "AwayTeam", "MVPPlayer")
+	return mr.mapper.ModelListToDomain(matches), total, err
 }
 
 // GetNextMatchByTeamID retrieves the next scheduled match for a team
@@ -214,7 +77,7 @@ func (mr *MatchRepositoryImpl) GetNextMatchByTeamID(ctx context.Context, teamID 
 		Preload("AwayTeam").
 		Preload("Season").
 		Where("(home_team_id = ? OR away_team_id = ?)", teamID, teamID).
-		Where("kickoff >= ?", time.Now().UTC()).
+		Where("kickoff >= ?", time.Now()).
 		Where("status = ?", "scheduled").
 		Order("kickoff ASC").
 		First(&match)
@@ -228,17 +91,61 @@ func (mr *MatchRepositoryImpl) GetNextMatchByTeamID(ctx context.Context, teamID 
 	return mr.mapper.ModelToDomain(&match), nil
 }
 
-// UpdateMatch updates an existing match
+// UpdateMatch updates an existing match, except its MVP
 func (mr *MatchRepositoryImpl) UpdateMatch(ctx context.Context, id uint64, match *domain.Match) error {
-	modelMatch := mr.mapper.DomainToModel(match)
-	return mr.db.WithContext(ctx).
+	err := mr.db.WithContext(ctx).
 		Model(&model.Match{}).
 		Where(whereID, id).
 		Select("*").
-		Omit("id", "created_at").
-		Updates(modelMatch).Error
+		Omit("id", "created_at", "mvp_player_id").
+		Updates(mr.mapper.DomainToModel(match)).Error
+	return translateWriteError(err)
 }
 
 func (mr *MatchRepositoryImpl) DeleteMatch(ctx context.Context, id uint64) error {
 	return mr.db.WithContext(ctx).Delete(&model.Match{}, id).Error
+}
+
+// GetMatchPlayers retrieves the players of a match: the starters first
+func (mr *MatchRepositoryImpl) GetMatchPlayers(ctx context.Context, matchID uint64) ([]domain.MatchPlayer, error) {
+	var rows []model.MatchPlayer
+	err := mr.db.WithContext(ctx).
+		Preload("Player").
+		Where("match_id = ?", matchID).
+		Order("team_id, starting DESC, player_id").
+		Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("error getting the players of a match: %w", err)
+	}
+
+	players := make([]domain.MatchPlayer, len(rows))
+	for i := range rows {
+		players[i] = *mr.playerMapper.ModelToDomain(&rows[i])
+	}
+	return players, nil
+}
+
+// SaveMatchPlayers replaces the players and the MVP of a match in one transaction
+func (mr *MatchRepositoryImpl) SaveMatchPlayers(ctx context.Context, matchID uint64, players []domain.MatchPlayer, mvpPlayerID *uint64) error {
+	rows := make([]*model.MatchPlayer, len(players))
+	for i := range players {
+		rows[i] = mr.playerMapper.DomainToModel(&players[i])
+		rows[i].MatchID = matchID
+	}
+
+	err := mr.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// This update goes first because it locks the match, so that two saves do not mix
+		err := tx.Model(&model.Match{}).Where(whereID, matchID).Update("mvp_player_id", mvpPlayerID).Error
+		if err != nil {
+			return err
+		}
+		if err := tx.Where("match_id = ?", matchID).Delete(&model.MatchPlayer{}).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		return tx.Create(rows).Error
+	})
+	return translateWriteError(err)
 }

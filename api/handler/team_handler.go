@@ -65,7 +65,7 @@ func (h *TeamHandler) CreateTeam(c *gin.Context) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("team", "A team with this name already exists"))
 			return
 		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "team"))
 			return
 		}
 	}
@@ -108,6 +108,26 @@ func (h *TeamHandler) GetTeamByID(c *gin.Context) {
 
 	teamResponse := h.TeamMapper.DomainToDTO(team)
 	helper.WriteSuccessResponse(c, http.StatusOK, teamResponse, "Team found successfully")
+}
+
+// GetClub godoc
+// @Summary Get the club
+// @Description Retrieve the team of the club that owns the website.
+// @Tags club
+// @Produce json
+// @Success 200 {object} helper.AppSuccess{data=dto.TeamResponse}
+// @Failure 404 {object} helper.AppError "No team is the club yet"
+// @Router /club [get]
+func (h *TeamHandler) GetClub(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+
+	club, err := h.TeamDomainService.GetClub(ctx)
+	if err != nil {
+		writeDomainError(c, err, "club")
+		return
+	}
+	helper.WriteSuccessResponse(c, http.StatusOK, h.TeamMapper.DomainToDTO(club), "Club retrieved successfully")
 }
 
 // GetPaginatedTeams godoc
@@ -193,7 +213,7 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "team"))
 		}
 		return
 	}
@@ -209,7 +229,7 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 		} else if errors.Is(err, domain.ErrRecordAlreadyExists) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("team", "A team with this name already exists"))
 		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "team"))
 		}
 		return
 	}
@@ -242,11 +262,7 @@ func (h *TeamHandler) DeleteTeam(c *gin.Context) {
 	defer cancel()
 	err = h.TeamDomainService.DeleteTeam(ctx, id)
 	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
+		writeDomainError(c, err, "team")
 		return
 	}
 

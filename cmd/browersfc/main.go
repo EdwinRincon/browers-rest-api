@@ -9,6 +9,7 @@ import (
 
 	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/pkg/logger"
+	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"github.com/EdwinRincon/browersfc-api/pkg/seed"
 	"github.com/EdwinRincon/browersfc-api/server"
 	"github.com/joho/godotenv"
@@ -22,6 +23,7 @@ func main() {
 	// Only seed the database if the flag is set
 	// dev only
 	seedDB := flag.Bool("seed", false, "Seed the database with initial data")
+	resetLeague := flag.Bool("reset-league-data", false, "Permanently delete the league data, but not the accounts (development only)")
 	inviteAdmin := flag.String("invite-admin", "", "Print an invitation link for the administrator with this email")
 	removeLegacy := flag.Bool("remove-legacy-accounts", false, "Report the accounts of the previous Google login")
 	confirm := flag.Bool("confirm", false, "With -remove-legacy-accounts, delete them permanently")
@@ -46,6 +48,15 @@ func main() {
 		Output:  os.Stdout,
 		IsDebug: config.IsDevelopment(),
 	})
+
+	if *resetLeague {
+		if err := orm.ResetLeagueData(); err != nil {
+			slog.Error("Failed to reset the league data", "error", err)
+			os.Exit(1)
+		}
+		slog.Info("League data deleted; the accounts are intact")
+		return
+	}
 
 	// Seed database if requested
 	if *seedDB {

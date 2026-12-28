@@ -78,6 +78,12 @@ const (
 	ReasonRecentLoginRequired = "recent_login_required"
 	ReasonLastAdmin           = "last_admin"
 	ReasonLastPasskey         = "last_passkey"
+	ReasonRecordInUse         = "record_in_use"
+	ReasonCurrentSeason       = "current_season"
+	ReasonMatchHasPlayers     = "match_has_players"
+	ReasonTooManyStarters     = "too_many_starters"
+	ReasonPlayerNotInSquad    = "player_not_in_squad"
+	ReasonMVPNotInMatch       = "mvp_not_in_match"
 )
 
 // NewRecentLoginRequiredError creates a user-safe 403 error for operations that need a recent login

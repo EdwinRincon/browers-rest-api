@@ -68,7 +68,7 @@ func (h *SeasonHandler) CreateSeason(c *gin.Context) {
 		case domain.ErrInvalidData:
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidSeasonData))
 		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "season"))
 		}
 		return
 	}
@@ -248,7 +248,7 @@ func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 		if err == domain.ErrRecordNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "season"))
 		}
 		return
 	}
@@ -267,7 +267,7 @@ func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 		case domain.ErrRecordAlreadyExists:
 			helper.WriteErrorResponse(c, helper.NewConflictError("year", "A season with this year already exists"))
 		default:
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			helper.WriteErrorResponse(c, domainError(err, "season"))
 		}
 		return
 	}
@@ -275,7 +275,7 @@ func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 	// Get updated season and return response
 	updatedSeasonResponse, err := h.SeasonDomainService.GetSeasonByID(ctx, id)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		helper.WriteErrorResponse(c, domainError(err, "season"))
 		return
 	}
 
@@ -353,11 +353,7 @@ func (h *SeasonHandler) DeleteSeason(c *gin.Context) {
 	// Use domain service (hexagonal architecture)
 	err = h.SeasonDomainService.DeleteSeason(ctx, id)
 	if err != nil {
-		if err == domain.ErrRecordNotFound {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
+		writeDomainError(c, err, "season")
 		return
 	}
 

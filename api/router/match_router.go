@@ -1,10 +1,10 @@
 package api
 
 import (
-	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/handler"
 	"github.com/EdwinRincon/browersfc-api/api/middleware"
+	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -14,21 +14,14 @@ func InitializeMatchRoutes(r *gin.Engine, matchHandler *handler.MatchHandler, au
 		// Public match routes
 		matches := api.Group("/matches")
 		{
-			matches.GET("", matchHandler.GetPaginatedMatches)             // GET /matches
-			matches.GET("/:id", matchHandler.GetMatchByID)                // GET /matches/:id
-			matches.GET("/:id/detail", matchHandler.GetDetailedMatchByID) // GET /matches/:id/detail
-		}
-
-		// Season-related match routes
-		seasons := api.Group("/seasons")
-		{
-			seasons.GET("/:id/matches", matchHandler.GetMatchesBySeasonID) // GET /seasons/:id/matches
+			matches.GET("", matchHandler.GetPaginatedMatches)                                                    // GET /matches
+			matches.GET("/:id", matchHandler.GetMatchByID)                                                       // GET /matches/:id
+			matches.GET("/:id/players", middleware.JwtAuthMiddleware(authService), matchHandler.GetMatchPlayers) // Not public: it can hold a lineup before the match
 		}
 
 		// Team-related match routes
 		teams := api.Group("/teams")
 		{
-			teams.GET("/:id/matches", matchHandler.GetMatchesByTeamID)      // GET /teams/:id/matches
 			teams.GET("/:id/next-match", matchHandler.GetNextMatchByTeamID) // GET /teams/:id/next-match
 		}
 
@@ -38,8 +31,9 @@ func InitializeMatchRoutes(r *gin.Engine, matchHandler *handler.MatchHandler, au
 		{
 			adminMatches := admin.Group("/matches")
 			{
-				adminMatches.POST("", matchHandler.CreateMatch)       // POST /admin/matches
-				adminMatches.PUT("/:id", matchHandler.UpdateMatch)    // PUT /admin/matches/:id
+				adminMatches.POST("", matchHandler.CreateMatch)    // POST /admin/matches
+				adminMatches.PUT("/:id", matchHandler.UpdateMatch) // PUT /admin/matches/:id
+				adminMatches.PUT("/:id/players", matchHandler.SaveMatchPlayers)
 				adminMatches.DELETE("/:id", matchHandler.DeleteMatch) // DELETE /admin/matches/:id
 			}
 		}

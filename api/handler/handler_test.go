@@ -114,74 +114,16 @@ func (f *fakeMatches) UpdateMatch(_ context.Context, _ uint64, m *domain.Match) 
 }
 
 func TestUpdateMatchAppliesExplicitZeroAndKeepsOmittedFields(t *testing.T) {
-	repo := &fakeMatches{stored: domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeGoals: 1, AwayGoals: 2}}
-	h := NewMatchHandler(domainservice.NewMatchDomainService(repo))
+	repo := &fakeMatches{stored: domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1, HomeGoals: 1, AwayGoals: 2}}
+	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil))
 
 	w := serve(http.MethodPut, "/matches/:id", "/matches/7", `{"home_goals":0}`, h.UpdateMatch)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d; body: %s", w.Code, w.Body)
 	}
-	want := domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeGoals: 0, AwayGoals: 2}
+	want := domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1, HomeGoals: 0, AwayGoals: 2}
 	if repo.stored != want {
 		t.Errorf("stored = %+v, want %+v", repo.stored, want)
-	}
-}
-
-type fakePlayerStats struct {
-	domain.PlayerStatsRepository
-	stored domain.PlayerStat
-}
-
-func (f *fakePlayerStats) GetPlayerStatByID(context.Context, uint64) (*domain.PlayerStat, error) {
-	s := f.stored
-	return &s, nil
-}
-
-func (f *fakePlayerStats) UpdatePlayerStat(_ context.Context, _ uint64, s *domain.PlayerStat) error {
-	f.stored = *s
-	return nil
-}
-
-type fakeTeams struct{ domain.TeamRepository }
-
-func (fakeTeams) GetTeamByID(_ context.Context, id uint64) (*domain.Team, error) {
-	if id == 404 {
-		return nil, nil
-	}
-	return &domain.Team{ID: id}, nil
-}
-
-func newPlayerStatsFixture() (*fakePlayerStats, *PlayerStatsHandler) {
-	repo := &fakePlayerStats{stored: domain.PlayerStat{
-		ID: 7, PlayerID: 1, MatchID: 1, SeasonID: 1, Goals: 2, Assists: 1, IsStarting: true, IsMVP: true,
-	}}
-	return repo, NewPlayerStatsHandler(domainservice.NewPlayerStatsDomainService(repo, nil, nil, nil, fakeTeams{}))
-}
-
-func TestUpdatePlayerStatAppliesExplicitZeroAndKeepsOmittedFields(t *testing.T) {
-	repo, h := newPlayerStatsFixture()
-
-	w := serve(http.MethodPut, "/player-stats/:id", "/player-stats/7", `{"goals":0,"team_id":3}`, h.UpdatePlayerStat)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d; body: %s", w.Code, w.Body)
-	}
-	got := repo.stored
-	if got.Goals != 0 {
-		t.Errorf("goals = %d, want 0", got.Goals)
-	}
-	if got.Assists != 1 || !got.IsStarting || !got.IsMVP {
-		t.Errorf("omitted fields changed: %+v", got)
-	}
-	if got.TeamID == nil || *got.TeamID != 3 {
-		t.Errorf("team ID = %v, want 3", got.TeamID)
-	}
-}
-
-func TestUpdatePlayerStatRejectsMissingTeam(t *testing.T) {
-	_, h := newPlayerStatsFixture()
-	w := serve(http.MethodPut, "/player-stats/:id", "/player-stats/7", `{"team_id":404}`, h.UpdatePlayerStat)
-	if w.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404; body: %s", w.Code, w.Body)
 	}
 }
 
@@ -205,21 +147,35 @@ func TestUpdateUserRejectsUnsafeImageURL(t *testing.T) {
 	assertSingleJSONError(t, w, http.StatusBadRequest)
 }
 
-type pagedLineups struct {
-	domain.LineupRepository
+// listedMatches records what the handler asks for.
+type listedMatches struct {
+	domain.MatchRepository
+	calls    int
 	pageSize int
+	filter   domain.MatchFilter
 }
 
-func (p *pagedLineups) GetPaginatedLineups(_ context.Context, _, _ string, _, pageSize int) ([]domain.Lineup, int64, error) {
-	p.pageSize = pageSize
+func (l *listedMatches) GetPaginatedMatches(_ context.Context, filter domain.MatchFilter, _, _ string, _, pageSize int) ([]domain.Match, int64, error) {
+	l.calls++
+	l.pageSize, l.filter = pageSize, filter
 	return nil, 0, nil
 }
 
-func TestLineupPageSizeIsCapped(t *testing.T) {
-	repo := &pagedLineups{}
-	h := NewLineupHandler(domainservice.NewLineupDomainService(repo, nil, nil))
-	serve(http.MethodGet, "/lineups", "/lineups?pageSize=1000000", "", h.GetPaginatedLineups)
+func TestMatchListParameters(t *testing.T) {
+	repo := &listedMatches{}
+	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil))
+	serve(http.MethodGet, "/matches", "/matches?pageSize=1000000&season_id=3&team_id=4&status=completed", "", h.GetPaginatedMatches)
 	if repo.pageSize != 10 {
 		t.Errorf("page size = %d, want the default", repo.pageSize)
+	}
+	if f := repo.filter; f.SeasonID == nil || *f.SeasonID != 3 || f.TeamID == nil || *f.TeamID != 4 || f.Status != "completed" {
+		t.Errorf("filter = %+v", f)
+	}
+
+	// Ignoring an invalid filter would show the matches of every season
+	w := serve(http.MethodGet, "/matches", "/matches?season_id=x", "", h.GetPaginatedMatches)
+	assertSingleJSONError(t, w, http.StatusBadRequest)
+	if repo.calls != 1 {
+		t.Error("the list was read with an invalid filter")
 	}
 }

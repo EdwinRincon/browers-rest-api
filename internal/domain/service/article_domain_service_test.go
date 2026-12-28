@@ -32,10 +32,6 @@ func (s *articleStore) GetArticleByID(_ context.Context, id uint64) (*domain.Art
 	return &domain.Article{ID: id, SeasonID: 1}, nil
 }
 
-func (s *articleStore) GetArticlesBySeasonID(context.Context, uint64, string, string, int, int) ([]domain.Article, int64, error) {
-	return nil, 0, nil
-}
-
 func TestArticleServiceRejectsMissingSeason(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
@@ -47,10 +43,6 @@ func TestArticleServiceRejectsMissingSeason(t *testing.T) {
 		}},
 		{"update", func(s *ArticleDomainService) error {
 			_, err := s.UpdateArticle(ctx, 1, &domain.Article{SeasonID: 999})
-			return err
-		}},
-		{"list by season", func(s *ArticleDomainService) error {
-			_, _, err := s.GetArticlesBySeasonID(ctx, 999, "date", "asc", 0, 10)
 			return err
 		}},
 	}

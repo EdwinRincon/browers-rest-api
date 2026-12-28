@@ -46,11 +46,9 @@ type Repositories struct {
 	Player          domain.PlayerRepository
 	PlayerTeam      domain.PlayerTeamRepository
 	Season          domain.SeasonRepository
-	Lineup          domain.LineupRepository
 	Match           domain.MatchRepository
 	Article         domain.ArticleRepository
-	TeamStat        domain.TeamStatsRepository
-	PlayerStat      domain.PlayerStatsRepository
+	Statistics      domain.StatisticsRepository
 	Authentication  domain.AuthenticationRepository
 	Passkey         domain.PasskeyRepository
 	Invitation      domain.InvitationRepository
@@ -70,9 +68,7 @@ type Services struct {
 	UserDomain           *domainservice.UserDomainService
 	TeamDomain           *domainservice.TeamDomainService
 	MatchDomain          *domainservice.MatchDomainService
-	LineupDomain         *domainservice.LineupDomainService
-	TeamStatDomain       *domainservice.TeamStatsDomainService
-	PlayerStatDomain     *domainservice.PlayerStatsDomainService
+	StatisticsDomain     *domainservice.StatisticsDomainService
 	ArticleDomain        *domainservice.ArticleDomainService
 }
 
@@ -86,10 +82,7 @@ type Handlers struct {
 	Player     *handler.PlayerHandler
 	PlayerTeam *handler.PlayerTeamHandler
 	Season     *handler.SeasonHandler
-	Lineup     *handler.LineupHandler
 	Match      *handler.MatchHandler
-	TeamStat   *handler.TeamStatsHandler
-	PlayerStat *handler.PlayerStatsHandler
 	Article    *handler.ArticleHandler
 }
 
@@ -186,10 +179,8 @@ func initializeRepositories(db *gorm.DB, jwtSecret []byte, verifier domain.Passk
 		PlayerTeam:      persistence.NewPlayerTeamRepository(db),
 		Season:          persistence.NewSeasonRepository(db),
 		Article:         persistence.NewArticleRepository(db),
-		Lineup:          persistence.NewLineupRepository(db),
 		Match:           persistence.NewMatchRepository(db),
-		TeamStat:        persistence.NewTeamStatsRepository(db),
-		PlayerStat:      persistence.NewPlayerStatsRepository(db),
+		Statistics:      persistence.NewStatisticsRepository(db),
 		Authentication:  persistence.NewAuthenticationRepository(jwtSecret),
 		Passkey:         persistence.NewPasskeyRepository(db),
 		Invitation:      persistence.NewInvitationRepository(db),
@@ -206,11 +197,8 @@ func initializeServices(repos *Repositories) *Services {
 	userDomainService := domainservice.NewUserDomainService(repos.User)
 	teamDomainService := domainservice.NewTeamDomainService(repos.Team)
 	playerDomainService := domainservice.NewPlayerDomainService(repos.Player)
-	playerTeamDomainService := domainservice.NewPlayerTeamDomainService(repos.PlayerTeam, repos.Player, repos.Team, repos.Season)
-	lineupDomainService := domainservice.NewLineupDomainService(repos.Lineup, repos.Match, repos.Player)
-	matchDomainService := domainservice.NewMatchDomainService(repos.Match)
-	teamStatsDomainService := domainservice.NewTeamStatsDomainService(repos.TeamStat, repos.Team, repos.Season)
-	playerStatsDomainService := domainservice.NewPlayerStatsDomainService(repos.PlayerStat, repos.Player, repos.Match, repos.Season, repos.Team)
+	playerTeamDomainService := domainservice.NewPlayerTeamDomainService(repos.PlayerTeam)
+	matchDomainService := domainservice.NewMatchDomainService(repos.Match, repos.PlayerTeam)
 	articleDomainService := domainservice.NewArticleDomainService(repos.Article, repos.Season)
 	authenticationDomainService := domainservice.NewAuthenticationDomainService(repos.Authentication, repos.User)
 
@@ -224,10 +212,8 @@ func initializeServices(repos *Repositories) *Services {
 		SeasonDomain:         seasonDomainService,
 		UserDomain:           userDomainService,
 		TeamDomain:           teamDomainService,
-		LineupDomain:         lineupDomainService,
 		MatchDomain:          matchDomainService,
-		TeamStatDomain:       teamStatsDomainService,
-		PlayerStatDomain:     playerStatsDomainService,
+		StatisticsDomain:     domainservice.NewStatisticsDomainService(repos.Statistics, repos.Season, repos.Team),
 		ArticleDomain:        articleDomainService,
 	}
 }
@@ -240,14 +226,11 @@ func initializeHandlers(services *Services, web config.Web) *Handlers {
 		User:       handler.NewUserHandler(services.UserDomain, services.RoleDomain),
 		Role:       handler.NewRoleHandler(services.RoleDomain),
 		Team:       handler.NewTeamHandler(services.TeamDomain),
-		Player:     handler.NewPlayerHandler(services.PlayerDomain),
+		Player:     handler.NewPlayerHandler(services.PlayerDomain, services.StatisticsDomain),
 		PlayerTeam: handler.NewPlayerTeamHandler(services.PlayerTeamDomain),
 		Season:     handler.NewSeasonHandler(services.SeasonDomain),
-		Lineup:     handler.NewLineupHandler(services.LineupDomain),
 		Article:    handler.NewArticleHandler(services.ArticleDomain),
 		Match:      handler.NewMatchHandler(services.MatchDomain),
-		TeamStat:   handler.NewTeamStatsHandler(services.TeamStatDomain),
-		PlayerStat: handler.NewPlayerStatsHandler(services.PlayerStatDomain),
 	}
 }
 
@@ -265,11 +248,8 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	router.InitializePlayerRoutes(r, handlers.Player, authService)
 	router.InitializePlayerTeamRoutes(r, handlers.PlayerTeam, authService)
 	router.InitializeSeasonRoutes(r, handlers.Season, authService)
-	router.InitializeLineupRoutes(r, handlers.Lineup, authService)
 	router.InitializeArticleRoutes(r, handlers.Article, authService)
 	router.InitializeMatchRoutes(r, handlers.Match, authService)
-	router.InitializeTeamStatsRoutes(r, handlers.TeamStat, authService)
-	router.InitializePlayerStatsRoutes(r, handlers.PlayerStat, authService)
 }
 
 // =====================================================

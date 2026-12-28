@@ -2,16 +2,6 @@ package domain
 
 import "time"
 
-// TeamNextMatch represents a simplified match for the team's next match
-type TeamNextMatch struct {
-	ID        uint64
-	Status    string
-	Kickoff   time.Time
-	Location  string
-	HomeGoals uint8
-	AwayGoals uint8
-}
-
 // Team represents a football team in the domain layer.
 // This is a pure business entity without infrastructure concerns.
 type Team struct {
@@ -21,8 +11,7 @@ type Team struct {
 	PrimaryColor   string
 	SecondaryColor string
 	Shield         string
-	NextMatchID    *uint64
-	NextMatch      *TeamNextMatch
+	IsClub         bool // The club that owns the website. At most one team is
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }

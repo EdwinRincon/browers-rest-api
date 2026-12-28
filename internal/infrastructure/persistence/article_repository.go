@@ -3,7 +3,6 @@ package persistence
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
 	"github.com/EdwinRincon/browersfc-api/domain"
@@ -43,99 +42,17 @@ func (ar *ArticleRepositoryImpl) GetArticleByID(ctx context.Context, id uint64) 
 	return ar.mapper.ModelToDomain(&article), nil
 }
 
-// GetPaginatedArticles retrieves a paginated list of articles with their seasons and total count.
-func (ar *ArticleRepositoryImpl) GetPaginatedArticles(
-	ctx context.Context,
-	sort string,
-	order string,
-	page int,
-	pageSize int,
-) ([]domain.Article, int64, error) {
-	var (
-		articles []model.Article
-		total    int64
-	)
-
-	// Count total records
-	if err := ar.db.WithContext(ctx).Model(&model.Article{}).Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting total articles: %w", err)
-	}
-
-	// Build base query with eager loading
-	query := ar.db.WithContext(ctx).
-		Model(&model.Article{}).
-		Preload("Season")
-
-	// Apply sorting (safe and validated)
-	col, raw, err := BuildOrderClause(EntityArticle, sort, order)
-	if err != nil {
-		return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-	}
-
-	if raw != "" {
-		query = query.Order(raw)
-	} else {
-		query = query.Order(col)
-	}
-
-	if pageSize <= 0 {
-		pageSize = 10
-	}
-	if page < 0 {
-		page = 0
-	}
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	// Execute and map result
-	if err := query.Find(&articles).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching paginated articles: %w", err)
-	}
-
-	return ar.mapper.ModelListToDomain(articles), total, nil
-}
-
-func (ar *ArticleRepositoryImpl) GetArticlesBySeasonID(ctx context.Context, seasonID uint64, sort string, order string, page int, pageSize int) ([]domain.Article, int64, error) {
-	var articles []model.Article
-	var total int64
-
-	// Count total records for the season
-	countQuery := ar.db.WithContext(ctx).Model(&model.Article{}).Where("season_id = ?", seasonID)
-	if err := countQuery.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("error counting articles for season: %w", err)
-	}
-
-	query := ar.db.WithContext(ctx).Model(&model.Article{}).
-		Preload("Season").
-		Where("season_id = ?", seasonID)
-
-	if sort != "" {
-		col, raw, err := BuildOrderClause(EntityArticle, sort, order)
-		if err != nil {
-			return nil, 0, fmt.Errorf("error building sort clause: %w", err)
-		}
-
-		if raw != "" {
-			query = query.Order(raw)
-		} else {
-			query = query.Order(col)
-		}
-	}
-
-	offset := page * pageSize
-	query = query.Offset(offset).Limit(pageSize)
-
-	if err := query.Find(&articles).Error; err != nil {
-		return nil, 0, fmt.Errorf("error fetching articles for season: %w", err)
-	}
-
-	return ar.mapper.ModelListToDomain(articles), total, nil
+// GetPaginatedArticles retrieves one page of the articles, of one season when there is a season ID.
+func (ar *ArticleRepositoryImpl) GetPaginatedArticles(ctx context.Context, seasonID *uint64, sort string, order string, page int, pageSize int) ([]domain.Article, int64, error) {
+	query := whereOptional(ar.db.WithContext(ctx), "season_id", seasonID)
+	articles, total, err := findPage[model.Article](query, EntityArticle, sort, order, page, pageSize, "Season")
+	return ar.mapper.ModelListToDomain(articles), total, err
 }
 
 func (ar *ArticleRepositoryImpl) CreateArticle(ctx context.Context, article *domain.Article) error {
 	modelArticle := ar.mapper.DomainToModel(article)
 	if err := ar.db.WithContext(ctx).Create(modelArticle).Error; err != nil {
-		return fmt.Errorf("failed to create article: %w", err)
+		return translateWriteError(err)
 	}
 
 	*article = *ar.mapper.ModelToDomain(modelArticle)
@@ -144,11 +61,12 @@ func (ar *ArticleRepositoryImpl) CreateArticle(ctx context.Context, article *dom
 
 func (ar *ArticleRepositoryImpl) UpdateArticle(ctx context.Context, id uint64, article *domain.Article) error {
 	modelArticle := ar.mapper.DomainToModel(article)
-	return ar.db.WithContext(ctx).
+	err := ar.db.WithContext(ctx).
 		Model(&model.Article{}).
 		Where(whereID, id).
 		Select("*").
 		Updates(modelArticle).Error
+	return translateWriteError(err)
 }
 
 func (ar *ArticleRepositoryImpl) DeleteArticle(ctx context.Context, id uint64) error {

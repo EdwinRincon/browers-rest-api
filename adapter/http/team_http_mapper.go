@@ -25,7 +25,7 @@ func (m *TeamHTTPMapper) DTOToDomain(dto *dto.CreateTeamRequest) *domain.Team {
 		PrimaryColor:   dto.PrimaryColor,
 		SecondaryColor: dto.SecondaryColor,
 		Shield:         dto.Shield,
-		NextMatchID:    dto.NextMatchID,
+		IsClub:         dto.IsClub,
 		CreatedAt:      time.Now(),
 		UpdatedAt:      time.Now(),
 	}
@@ -54,9 +54,8 @@ func (m *TeamHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateTeamRequest, existing 
 	if dto.Shield != nil {
 		team.Shield = *dto.Shield
 	}
-	if dto.NextMatchID.Set {
-		team.NextMatchID = dto.NextMatchID.Value
-		team.NextMatch = nil // the loaded match is no longer the current one
+	if dto.IsClub != nil {
+		team.IsClub = *dto.IsClub
 	}
 
 	return &team
@@ -67,31 +66,17 @@ func (m *TeamHTTPMapper) DomainToDTO(entity *domain.Team) *dto.TeamResponse {
 		return nil
 	}
 
-	response := &dto.TeamResponse{
+	return &dto.TeamResponse{
 		ID:             entity.ID,
 		FullName:       entity.FullName,
 		ShortName:      entity.ShortName,
 		PrimaryColor:   entity.PrimaryColor,
 		SecondaryColor: entity.SecondaryColor,
 		Shield:         entity.Shield,
-		NextMatchID:    entity.NextMatchID,
+		IsClub:         entity.IsClub,
 		CreatedAt:      entity.CreatedAt,
 		UpdatedAt:      entity.UpdatedAt,
 	}
-
-	// Convert NextMatch if it exists
-	if entity.NextMatch != nil {
-		response.NextMatch = &dto.MatchShort{
-			ID:        entity.NextMatch.ID,
-			Status:    entity.NextMatch.Status,
-			Kickoff:   entity.NextMatch.Kickoff,
-			Location:  entity.NextMatch.Location,
-			HomeGoals: entity.NextMatch.HomeGoals,
-			AwayGoals: entity.NextMatch.AwayGoals,
-		}
-	}
-
-	return response
 }
 
 func (m *TeamHTTPMapper) DomainListToDTO(entities []domain.Team) []dto.TeamResponse {

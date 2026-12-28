@@ -18,11 +18,6 @@ func InitializeArticleRoutes(r *gin.Engine, articleHandler *handler.ArticleHandl
 			articles.GET("/:id", articleHandler.GetArticleByID)
 		}
 
-		seasons := api.Group("/seasons")
-		{
-			seasons.GET("/:id/articles", articleHandler.GetArticlesBySeasonID)
-		}
-
 		// Articles routes requiring authentication and role-based access control
 		protected := api.Group("/admin/articles")
 		protected.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin))

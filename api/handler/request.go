@@ -1,0 +1,97 @@
+package handler
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/EdwinRincon/browersfc-api/domain"
+	"github.com/EdwinRincon/browersfc-api/helper"
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	defaultPageSize = 10
+	maxPageSize     = 200
+)
+
+// listParams holds the sorting and the page of a list request.
+type listParams struct {
+	sort, order    string
+	page, pageSize int
+}
+
+// readListParams replaces what is missing or invalid with the default values.
+func readListParams(c *gin.Context, defaultSort, defaultOrder string) listParams {
+	params := listParams{sort: c.DefaultQuery("sort", defaultSort), order: c.DefaultQuery("order", defaultOrder)}
+	params.page, _ = strconv.Atoi(c.Query("page"))
+	params.pageSize, _ = strconv.Atoi(c.Query("pageSize"))
+
+	if params.page < 0 {
+		params.page = 0
+	}
+	if params.pageSize < 1 || params.pageSize > maxPageSize {
+		params.pageSize = defaultPageSize
+	}
+	if params.order != "asc" && params.order != "desc" {
+		params.order = defaultOrder
+	}
+	return params
+}
+
+// readID reads the ID in the path. It answers the request and returns false if it is invalid.
+func readID(c *gin.Context, resource string) (uint64, bool) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid "+resource+" ID"))
+		return 0, false
+	}
+	return id, true
+}
+
+// readFilterID reads an optional ID in the query. It answers the request and returns false
+// if it is invalid, because ignoring a filter would show other data.
+func readFilterID(c *gin.Context, name string) (*uint64, bool) {
+	text := c.Query(name)
+	if text == "" {
+		return nil, true
+	}
+	id, err := strconv.ParseUint(text, 10, 64)
+	if err != nil {
+		helper.WriteErrorResponse(c, helper.NewBadRequestError(name, "Invalid ID"))
+		return nil, false
+	}
+	return &id, true
+}
+
+// writeDomainError answers with the error of a domain service.
+func writeDomainError(c *gin.Context, err error, resource string) {
+	helper.WriteErrorResponse(c, domainError(err, resource))
+}
+
+func domainError(err error, resource string) *helper.AppError {
+	switch {
+	case errors.Is(err, domain.ErrRecordNotFound):
+		return helper.NewNotFoundError(resource)
+	case errors.Is(err, domain.ErrSeasonNotFound):
+		return helper.NewNotFoundError("season")
+	case errors.Is(err, domain.ErrInvalidData):
+		return helper.NewBadRequestError("body", "Invalid "+resource+" data")
+	case errors.Is(err, domain.ErrRecordAlreadyExists):
+		return helper.NewConflictError(resource, "The "+resource+" repeats a value that must be unique")
+	case errors.Is(err, domain.ErrRecordInUse):
+		return helper.NewRuleConflictError(helper.ReasonRecordInUse, "Other records use this "+resource)
+	case errors.Is(err, domain.ErrCurrentSeason):
+		return helper.NewRuleConflictError(helper.ReasonCurrentSeason, "The current season cannot be deleted")
+	case errors.Is(err, domain.ErrMatchHasPlayers):
+		return helper.NewRuleConflictError(helper.ReasonMatchHasPlayers, "Remove the players before changing the teams or the season")
+	case errors.Is(err, domain.ErrTooManyStarters):
+		return helper.NewRuleConflictError(helper.ReasonTooManyStarters, fmt.Sprintf("A team has more than %d starters", domain.MaxStarters))
+	case errors.Is(err, domain.ErrPlayerNotInSquad):
+		return helper.NewRuleConflictError(helper.ReasonPlayerNotInSquad, "A player is not in the squad of the team")
+	case errors.Is(err, domain.ErrMVPNotInMatch):
+		return helper.NewRuleConflictError(helper.ReasonMVPNotInMatch, "The MVP is not in the match")
+	default:
+		return helper.NewInternalServerError(err)
+	}
+}

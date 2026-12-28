@@ -18,12 +18,14 @@ import (
 type MatchHandler struct {
 	MatchDomainService *service.MatchDomainService
 	MatchMapper        *httpMapper.MatchHTTPMapper
+	PlayerMapper       *httpMapper.MatchPlayerHTTPMapper
 }
 
 func NewMatchHandler(matchDomainService *service.MatchDomainService) *MatchHandler {
 	return &MatchHandler{
 		MatchDomainService: matchDomainService,
 		MatchMapper:        httpMapper.NewMatchHTTPMapper(),
+		PlayerMapper:       httpMapper.NewMatchPlayerHTTPMapper(),
 	}
 }
 
@@ -57,11 +59,11 @@ func (h *MatchHandler) CreateMatch(c *gin.Context) {
 
 	createdMatch, err := h.MatchDomainService.CreateMatch(ctx, domainMatch)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeDomainError(c, err, "match")
 		return
 	}
 
-	matchResponse := h.MatchMapper.DomainToShortDTO(createdMatch)
+	matchResponse := h.MatchMapper.DomainToDTO(createdMatch)
 	helper.WriteSuccessResponse(c, http.StatusCreated, matchResponse, "Match created successfully")
 }
 
@@ -103,52 +105,14 @@ func (h *MatchHandler) GetMatchByID(c *gin.Context) {
 	helper.WriteSuccessResponse(c, http.StatusOK, matchResponse, "Match found successfully")
 }
 
-// GetDetailedMatchByID godoc
-// @Summary      Get detailed match information
-// @Description  Returns the complete details of a match including lineups and stats
-// @Tags         matches
-// @ID           getDetailedMatchByID
-// @Param        id   path      int  true  "Match ID"
-// @Success      200  {object}  dto.MatchDetailResponse "Match details found"
-// @Failure      400  {object}  helper.AppError "Invalid input"
-// @Failure      404  {object}  helper.AppError "Match not found"
-// @Failure      500  {object}  helper.AppError "Internal server error"
-// @Router       /matches/{id}/detail [get]
-// @Security     BearerAuth
-func (h *MatchHandler) GetDetailedMatchByID(c *gin.Context) {
-	matchID := c.Param("id")
-	id, err := strconv.ParseUint(matchID, 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
-		return
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	match, err := h.MatchDomainService.GetDetailedMatchByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
-		return
-	}
-
-	detailedResponse := h.MatchMapper.DomainToDetailDTO(match)
-	helper.WriteSuccessResponse(c, http.StatusOK, detailedResponse, "Match details found successfully")
-}
-
 // GetPaginatedMatches godoc
-// @Summary      Get paginated matches
-// @Description  Retrieves a paginated list of matches with sorting and ordering
 // @Summary Get paginated matches
-// @Description Retrieve matches with pagination, optional sorting, and ordering.
+// @Description Retrieve matches with pagination, filters, optional sorting, and ordering.
 // @Tags matches
-// @Accept json
 // @Produce json
+// @Param season_id query int false "Season ID"
+// @Param team_id query int false "Team ID, at home or away"
+// @Param status query string false "Status" Enums(scheduled, in_progress, completed, postponed, cancelled)
 // @Param page query int false "Page number" default(0)
 // @Param pageSize query int false "Page size" default(10)
 // @Param sort query string false "Sort field"
@@ -158,26 +122,20 @@ func (h *MatchHandler) GetDetailedMatchByID(c *gin.Context) {
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /matches [get]
 func (h *MatchHandler) GetPaginatedMatches(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "kickoff")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
+	params := readListParams(c, "kickoff", "desc")
+	filter := domain.MatchFilter{Status: c.Query("status")}
+	var ok bool
+	if filter.SeasonID, ok = readFilterID(c, "season_id"); !ok {
+		return
 	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "desc"
+	if filter.TeamID, ok = readFilterID(c, "team_id"); !ok {
+		return
 	}
 
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	matches, total, err := h.MatchDomainService.GetPaginatedMatches(ctx, sort, order, page, pageSize)
+	matches, total, err := h.MatchDomainService.GetPaginatedMatches(ctx, filter, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
@@ -187,118 +145,68 @@ func (h *MatchHandler) GetPaginatedMatches(c *gin.Context) {
 		Items:      h.MatchMapper.DomainListToDTO(matches),
 		TotalCount: total,
 	}
-
 	helper.WriteSuccessResponse(c, http.StatusOK, response, "Matches retrieved successfully")
 }
 
-// GetMatchesBySeasonID godoc
-// @Summary      Get matches by season
-// @Description  Retrieves matches for a specific season with pagination
-// @Tags         matches
-// @ID           getMatchesBySeasonID
-// @Param        id        path      int     true   "Season ID"
-// @Param        page      query     int     false  "Page number (0-based)"
-// @Param        pageSize  query     int     false  "Page size (default 10)"
-// @Param        sort      query     string  false  "Sort field"
-// @Param        order     query     string  false  "Sort order (asc/desc)"
-// @Success      200       {object}  map[string]interface{} "Matches retrieved successfully"
-// @Failure      400       {object}  helper.AppError "Invalid input"
-// @Failure      500       {object}  helper.AppError "Internal server error"
-// @Router       /seasons/{id}/matches [get]
-func (h *MatchHandler) GetMatchesBySeasonID(c *gin.Context) {
-	seasonIDStr := c.Param("id")
-	seasonID, err := strconv.ParseUint(seasonIDStr, 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid season ID"))
+// GetMatchPlayers godoc
+// @Summary Get the players of a match
+// @Description Retrieve the lineups of a match, with what each player did in it.
+// @Tags matches
+// @Produce json
+// @Param id path int true "Match ID"
+// @Success 200 {object} helper.AppSuccess{data=[]dto.MatchPlayerResponse}
+// @Failure 404 {object} helper.AppError "Match not found"
+// @Router /matches/{id}/players [get]
+// @Security BearerAuth
+func (h *MatchHandler) GetMatchPlayers(c *gin.Context) {
+	id, ok := readID(c, "match")
+	if !ok {
 		return
 	}
-
-	sort := c.DefaultQuery("sort", "kickoff")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "desc"
-	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	matches, total, err := h.MatchDomainService.GetMatchesBySeasonID(ctx, seasonID, sort, order, page, pageSize)
+	players, err := h.MatchDomainService.GetMatchPlayers(ctx, id)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeDomainError(c, err, "match")
 		return
 	}
-
-	response := helper.PaginatedResponse{
-		Items:      h.MatchMapper.DomainListToDTO(matches),
-		TotalCount: total,
-	}
-
-	helper.WriteSuccessResponse(c, http.StatusOK, response, "Season matches retrieved successfully")
+	helper.WriteSuccessResponse(c, http.StatusOK, h.PlayerMapper.DomainListToDTO(players), "Match players retrieved successfully")
 }
 
-// GetMatchesByTeamID godoc
-// @Summary      Get matches by team
-// @Description  Retrieves matches where a specific team plays (home or away)
-// @Tags         matches
-// @ID           getMatchesByTeamID
-// @Param        id        path      int     true   "Team ID"
-// @Param        page      query     int     false  "Page number (0-based)"
-// @Param        pageSize  query     int     false  "Page size (default 10)"
-// @Param        sort      query     string  false  "Sort field"
-// @Param        order     query     string  false  "Sort order (asc/desc)"
-// @Success      200       {object}  map[string]interface{} "Matches retrieved successfully"
-// @Failure      400       {object}  helper.AppError "Invalid input"
-// @Failure      500       {object}  helper.AppError "Internal server error"
-// @Router       /teams/{id}/matches [get]
-func (h *MatchHandler) GetMatchesByTeamID(c *gin.Context) {
-	teamIDStr := c.Param("id")
-	teamID, err := strconv.ParseUint(teamIDStr, 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid team ID"))
+// SaveMatchPlayers godoc
+// @Summary Save the players of a match
+// @Description Replace the lineups of a match, what each player did in it and the MVP. The players must be in the squads of the teams in the season of the match.
+// @Tags matches
+// @Accept json
+// @Produce json
+// @Param id path int true "Match ID"
+// @Param players body dto.SaveMatchPlayersRequest true "All the players of the match"
+// @Success 200 {object} helper.AppSuccess{data=[]dto.MatchPlayerResponse}
+// @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 404 {object} helper.AppError "Match not found"
+// @Failure 409 {object} helper.AppError "Too many starters, a player outside the squad or an MVP outside the match"
+// @Router /admin/matches/{id}/players [put]
+// @Security BearerAuth
+func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {
+	id, ok := readID(c, "match")
+	if !ok {
 		return
 	}
-
-	sort := c.DefaultQuery("sort", "kickoff")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
+	var request dto.SaveMatchPlayersRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		helper.WriteErrorResponse(c, helper.BuildValidationErrorFromBinding(err, "body", "Invalid match players"))
+		return
 	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "desc"
-	}
-
-	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	matches, total, err := h.MatchDomainService.GetMatchesByTeamID(ctx, teamID, sort, order, page, pageSize)
+	players, err := h.MatchDomainService.SaveMatchPlayers(ctx, id, h.PlayerMapper.DTOListToDomain(request.Players), request.MVPPlayerID)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeDomainError(c, err, "match")
 		return
 	}
-
-	response := helper.PaginatedResponse{
-		Items:      h.MatchMapper.DomainListToDTO(matches),
-		TotalCount: total,
-	}
-
-	helper.WriteSuccessResponse(c, http.StatusOK, response, "Team matches retrieved successfully")
+	helper.WriteSuccessResponse(c, http.StatusOK, h.PlayerMapper.DomainListToDTO(players), "Match players saved successfully")
 }
 
 // GetNextMatchByTeamID godoc
@@ -386,11 +294,7 @@ func (h *MatchHandler) UpdateMatch(c *gin.Context) {
 
 	updatedMatch, err := h.MatchDomainService.UpdateMatch(ctx, id, domainMatch)
 	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
+		writeDomainError(c, err, "match")
 		return
 	}
 

@@ -27,18 +27,6 @@ func (m *RoleHTTPMapper) DomainToDTO(role *domain.Role) *dto.RoleResponse {
 	}
 }
 
-// DomainToShortDTO converts a domain.Role to RoleShort DTO
-func (m *RoleHTTPMapper) DomainToShortDTO(role *domain.Role) *dto.RoleShort {
-	if role == nil {
-		return nil
-	}
-
-	return &dto.RoleShort{
-		ID:   role.ID,
-		Name: role.Name,
-	}
-}
-
 // DomainListToDTO converts a slice of domain.Role to RoleResponse DTOs
 func (m *RoleHTTPMapper) DomainListToDTO(roles []domain.Role) []dto.RoleResponse {
 	roleResponses := make([]dto.RoleResponse, len(roles))

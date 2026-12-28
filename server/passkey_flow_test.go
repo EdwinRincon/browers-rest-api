@@ -76,8 +76,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 	const schema = "server_test"
 	open := func(dsn string) *gorm.DB {
 		db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-			Logger:                                   gormlogger.Default.LogMode(gormlogger.Silent),
-			DisableForeignKeyConstraintWhenMigrating: true,
+			Logger: gormlogger.Default.LogMode(gormlogger.Silent),
 		})
 		if err != nil {
 			t.Fatalf("open database: %v", err)
@@ -106,7 +105,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		}
 	})
 	db := open(u.String())
-	if err := db.Exec("TRUNCATE roles, users, players, passkeys, invitations, auth_challenges RESTART IDENTITY").Error; err != nil {
+	if err := db.Exec("TRUNCATE roles, users, players, passkeys, invitations, auth_challenges RESTART IDENTITY CASCADE").Error; err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	if err := orm.EnsureRoles(db); err != nil {
@@ -558,18 +557,19 @@ func TestInviteAdminPromotesAnExistingUser(t *testing.T) {
 
 func TestPublicPlayersLeaveOutPersonalData(t *testing.T) {
 	c := newClub(t)
-	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Age: 16, SquadNumber: 9, Position: "del", Injured: true}
+	birthDate := time.Date(2009, 5, 1, 0, 0, 0, 0, time.UTC)
+	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", BirthDate: &birthDate, Position: "del", Injured: true}
 	if err := persistence.NewPlayerRepository(c.db).CreatePlayer(context.Background(), player); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/players", "/api/players?sort=age", "/api/players/1", "/api/players/nickname/Nick"} {
+	for _, path := range []string{"/api/players/1", "/api/players/nickname/Nick"} {
 		w := c.do(http.MethodGet, path, "", nil)
 		c.wantStatus(w, http.StatusOK)
 		body := w.Body.String()
 		if !strings.Contains(body, "Nick") {
 			t.Errorf("%s = %s, want the player", path, body)
 		}
-		for _, private := range []string{`"age"`, `"injured"`, `"user`} {
+		for _, private := range []string{`"birth_date"`, `"injured"`, `"user`} {
 			if strings.Contains(body, private) {
 				t.Errorf("%s contains %s: %s", path, private, body)
 			}
@@ -577,8 +577,8 @@ func TestPublicPlayersLeaveOutPersonalData(t *testing.T) {
 	}
 	c.wantStatus(c.do(http.MethodGet, "/api/admin/players", "", nil), http.StatusUnauthorized)
 	_, admin := c.newAdmin(firstAdmin)
-	if w := c.do(http.MethodGet, "/api/admin/players", admin, nil); !strings.Contains(w.Body.String(), `"age":16`) {
-		t.Errorf("admin players = %s, want the age", w.Body)
+	if w := c.do(http.MethodGet, "/api/admin/players", admin, nil); !strings.Contains(w.Body.String(), `"birth_date":"2009-05-01`) {
+		t.Errorf("admin players = %s, want the birth date", w.Body)
 	}
 }
 
@@ -594,7 +594,7 @@ func TestLegacyAccountsAreRemovedOnlyOnDemand(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.db.Exec("ALTER TABLE players ADD COLUMN user_id char(36)")
-	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Age: 16, SquadNumber: 9, Position: "del"}
+	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Position: "del"}
 	if err := persistence.NewPlayerRepository(c.db).CreatePlayer(context.Background(), player); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,8 @@ func InitializeTeamRoutes(r *gin.Engine, teamHandler *handler.TeamHandler, authS
 	api := r.Group(constants.APIBasePath)
 
 	// Authenticated user routes
+	api.GET("/club", teamHandler.GetClub)
+
 	teams := api.Group("/teams")
 	teams.Use(middleware.JwtAuthMiddleware(authService))
 	{
