@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"crypto/rand"
+	"regexp"
 	"strings"
 	"time"
 
@@ -11,6 +12,9 @@ import (
 
 // RequestIDKey is the context key for the request ID
 const RequestIDKey = "request_id"
+
+// validRequestID limits what clients can write to the logs through X-Request-ID.
+var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
 // generateRequestID creates a simple request ID for tracing
 func generateRequestID() string {
@@ -62,9 +66,9 @@ func shouldSkipPath(path string) bool {
 func StructuredLogger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Check for existing request ID from upstream services (e.g., Nginx)
-		// or generate a new one if not present
+		// or generate a new one if it is missing or malformed
 		requestID := c.GetHeader("X-Request-ID")
-		if requestID == "" {
+		if !validRequestID.MatchString(requestID) {
 			requestID = generateRequestID()
 		}
 

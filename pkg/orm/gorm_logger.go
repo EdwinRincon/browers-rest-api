@@ -17,6 +17,7 @@ import (
 type ContextAwareGormLogger struct {
 	SlowThreshold time.Duration // Threshold for slow query logging in ms
 	LogLevel      gormlogger.LogLevel
+	LogValues     bool // Include query values, which can be personal data
 }
 
 // NewContextAwareGormLogger creates a new GORM logger with contextual awareness.
@@ -33,7 +34,16 @@ func NewContextAwareGormLogger() *ContextAwareGormLogger {
 	return &ContextAwareGormLogger{
 		SlowThreshold: time.Duration(config.AppLogConfig.SlowQueryTime) * time.Millisecond,
 		LogLevel:      level,
+		LogValues:     config.IsDevelopment(),
 	}
+}
+
+// ParamsFilter implements gorm.ParamsFilter to keep query values out of the logs.
+func (l *ContextAwareGormLogger) ParamsFilter(_ context.Context, sql string, params ...interface{}) (string, []interface{}) {
+	if l.LogValues {
+		return sql, params
+	}
+	return sql, nil
 }
 
 // LogMode sets the log level for this logger

@@ -140,10 +140,18 @@ func redactQuery(query url.Values) string {
 	return query.Encode()
 }
 
+// RequestPath returns the path to log. It hides the username, which is an email address.
+func RequestPath(c *gin.Context) string {
+	if c.Param("username") != "" {
+		return c.FullPath()
+	}
+	return c.Request.URL.Path
+}
+
 // WithHTTPRequest enriches logger with HTTP request metadata from Gin context
 func WithHTTPRequest(l *slog.Logger, c *gin.Context, durationMs float64) *slog.Logger {
 	// Build full path with query parameters if present
-	path := c.Request.URL.Path
+	path := RequestPath(c)
 	if c.Request.URL.RawQuery != "" {
 		path = path + "?" + redactQuery(c.Request.URL.Query())
 	}
