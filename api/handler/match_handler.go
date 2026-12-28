@@ -371,8 +371,18 @@ func (h *MatchHandler) UpdateMatch(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	// Convert DTO to domain entity
-	domainMatch := h.MatchMapper.UpdateDTOToDomain(&updateRequest)
+	// Get the current match to apply partial updates
+	existingMatch, err := h.MatchDomainService.GetMatchByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrRecordNotFound) {
+			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
+		} else {
+			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		}
+		return
+	}
+
+	domainMatch := h.MatchMapper.UpdateDTOToDomain(&updateRequest, existingMatch)
 
 	updatedMatch, err := h.MatchDomainService.UpdateMatch(ctx, id, domainMatch)
 	if err != nil {

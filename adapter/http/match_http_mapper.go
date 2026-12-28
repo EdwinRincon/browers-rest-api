@@ -30,12 +30,13 @@ func (m *MatchHTTPMapper) DTOToDomain(dto *dto.CreateMatchRequest) *domain.Match
 	}
 }
 
-func (m *MatchHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateMatchRequest) *domain.Match {
-	if dto == nil {
+// UpdateDTOToDomain applies the fields present in the request to a copy of the existing match.
+func (m *MatchHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateMatchRequest, existing *domain.Match) *domain.Match {
+	if dto == nil || existing == nil {
 		return nil
 	}
 
-	match := &domain.Match{}
+	match := *existing // Create a copy
 
 	if dto.Status != nil {
 		match.Status = *dto.Status
@@ -65,7 +66,7 @@ func (m *MatchHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateMatchRequest) *domain
 		match.MVPPlayerID = dto.MVPPlayerID
 	}
 
-	return match
+	return &match
 }
 
 func (m *MatchHTTPMapper) DomainToDTO(entity *domain.Match) *dto.MatchResponse {

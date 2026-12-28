@@ -20,7 +20,7 @@ func (m *MatchPersistenceMapper) DomainToModel(entity *domain.Match) *model.Matc
 	return &model.Match{
 		ID:          entity.ID,
 		Status:      entity.Status,
-		Kickoff:     entity.Kickoff,
+		Kickoff:     entity.Kickoff.UTC(), // the column has no time zone
 		Location:    entity.Location,
 		HomeGoals:   entity.HomeGoals,
 		AwayGoals:   entity.AwayGoals,

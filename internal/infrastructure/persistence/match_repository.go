@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
 	"github.com/EdwinRincon/browersfc-api/domain"
@@ -213,9 +214,9 @@ func (mr *MatchRepositoryImpl) GetNextMatchByTeamID(ctx context.Context, teamID 
 		Preload("AwayTeam").
 		Preload("Season").
 		Where("(home_team_id = ? OR away_team_id = ?)", teamID, teamID).
-		Where("`date` >= CURRENT_DATE").
+		Where("kickoff >= ?", time.Now().UTC()).
 		Where("status = ?", "scheduled").
-		Order("`date` ASC, `time` ASC").
+		Order("kickoff ASC").
 		First(&match)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -233,6 +234,8 @@ func (mr *MatchRepositoryImpl) UpdateMatch(ctx context.Context, id uint64, match
 	return mr.db.WithContext(ctx).
 		Model(&model.Match{}).
 		Where(whereID, id).
+		Select("*").
+		Omit("id", "created_at").
 		Updates(modelMatch).Error
 }
 
