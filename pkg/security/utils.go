@@ -15,12 +15,13 @@ func ValidateEmailDomain(email string) bool {
 		return false
 	}
 
-	return slices.Contains(AllowedEmailDomains, domain)
+	return slices.Contains(AllowedEmailDomains, strings.ToLower(domain))
 }
 
 // SetSecureCookie sets a cookie with security configurations from the app config
 func SetSecureCookie(c *gin.Context, name, value string, maxAge int) {
 	cfg := config.Config.CookieConfig
+	c.SetSameSite(cfg.SameSite)
 	c.SetCookie(
 		name,
 		value,

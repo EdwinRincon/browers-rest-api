@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -34,7 +35,7 @@ type ContentSecurityPolicyConfig struct {
 type CookieSecurityConfig struct {
 	Secure   bool
 	HTTPOnly bool
-	SameSite string
+	SameSite http.SameSite
 	Path     string
 	Domain   string
 	MaxAge   time.Duration
@@ -75,7 +76,7 @@ func newSecurityConfig() SecurityConfig {
 		CookieConfig: CookieSecurityConfig{
 			Secure:   !isDev,
 			HTTPOnly: true,
-			SameSite: "Lax",
+			SameSite: http.SameSiteLaxMode,
 			Path:     "/",
 			Domain:   "",
 			MaxAge:   24 * time.Hour,
