@@ -10,6 +10,7 @@ import (
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -66,16 +67,16 @@ func (h *PlayerTeamHandler) CreatePlayerTeam(c *gin.Context) {
 	createdPlayerTeam, err := h.PlayerTeamDomainService.CreatePlayerTeam(ctx, playerTeam)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrPlayerNotFound):
+		case errors.Is(err, domain.ErrPlayerNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
 			return
-		case errors.Is(err, constants.ErrTeamNotFound):
+		case errors.Is(err, domain.ErrTeamNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 			return
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 			return
-		case errors.Is(err, constants.ErrOverlappingDates):
+		case errors.Is(err, domain.ErrOverlappingDates):
 			helper.WriteErrorResponse(c, helper.NewConflictError("date_range", "Date range overlaps with an existing record"))
 			return
 		default:
@@ -112,7 +113,7 @@ func (h *PlayerTeamHandler) GetPlayerTeamByID(c *gin.Context) {
 
 	playerTeam, err := h.PlayerTeamDomainService.GetPlayerTeamByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -150,7 +151,7 @@ func (h *PlayerTeamHandler) GetPlayerTeamsByPlayerID(c *gin.Context) {
 
 	playerTeams, err := h.PlayerTeamDomainService.GetPlayerTeamsByPlayerID(ctx, playerID)
 	if err != nil {
-		if errors.Is(err, constants.ErrPlayerNotFound) {
+		if errors.Is(err, domain.ErrPlayerNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
 			return
 		}
@@ -187,7 +188,7 @@ func (h *PlayerTeamHandler) GetPlayerTeamsByTeamID(c *gin.Context) {
 
 	playerTeams, err := h.PlayerTeamDomainService.GetPlayerTeamsByTeamID(ctx, teamID)
 	if err != nil {
-		if errors.Is(err, constants.ErrTeamNotFound) {
+		if errors.Is(err, domain.ErrTeamNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 			return
 		}
@@ -224,7 +225,7 @@ func (h *PlayerTeamHandler) GetPlayerTeamsBySeasonID(c *gin.Context) {
 
 	playerTeams, err := h.PlayerTeamDomainService.GetPlayerTeamsBySeasonID(ctx, seasonID)
 	if err != nil {
-		if errors.Is(err, constants.ErrSeasonNotFound) {
+		if errors.Is(err, domain.ErrSeasonNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 			return
 		}
@@ -321,7 +322,7 @@ func (h *PlayerTeamHandler) UpdatePlayerTeam(c *gin.Context) {
 	// Get existing player team
 	existingPlayerTeam, err := h.PlayerTeamDomainService.GetPlayerTeamByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -340,10 +341,10 @@ func (h *PlayerTeamHandler) UpdatePlayerTeam(c *gin.Context) {
 	playerTeam, err := h.PlayerTeamDomainService.UpdatePlayerTeam(ctx, id, existingPlayerTeam)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordNotFound):
+		case errors.Is(err, domain.ErrRecordNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
 			return
-		case errors.Is(err, constants.ErrOverlappingDates):
+		case errors.Is(err, domain.ErrOverlappingDates):
 			helper.WriteErrorResponse(c, helper.NewConflictError("date_range", "Date range overlaps with an existing record"))
 			return
 		default:
@@ -380,7 +381,7 @@ func (h *PlayerTeamHandler) DeletePlayerTeam(c *gin.Context) {
 
 	err = h.PlayerTeamDomainService.DeletePlayerTeam(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))

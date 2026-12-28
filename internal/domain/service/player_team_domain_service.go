@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -32,7 +31,7 @@ func NewPlayerTeamDomainService(
 func (s *PlayerTeamDomainService) CreatePlayerTeam(ctx context.Context, playerTeam *domain.PlayerTeam) (*domain.PlayerTeam, error) {
 	// Validate domain entity
 	if !playerTeam.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Validate that the player exists
@@ -41,7 +40,7 @@ func (s *PlayerTeamDomainService) CreatePlayerTeam(ctx context.Context, playerTe
 		return nil, fmt.Errorf("failed to check player existence: %w", err)
 	}
 	if player == nil {
-		return nil, constants.ErrPlayerNotFound
+		return nil, domain.ErrPlayerNotFound
 	}
 
 	// Validate that the team exists
@@ -50,7 +49,7 @@ func (s *PlayerTeamDomainService) CreatePlayerTeam(ctx context.Context, playerTe
 		return nil, fmt.Errorf("failed to check team existence: %w", err)
 	}
 	if team == nil {
-		return nil, constants.ErrTeamNotFound
+		return nil, domain.ErrTeamNotFound
 	}
 
 	// Validate that the season exists
@@ -59,7 +58,7 @@ func (s *PlayerTeamDomainService) CreatePlayerTeam(ctx context.Context, playerTe
 		return nil, fmt.Errorf("failed to check season existence: %w", err)
 	}
 	if season == nil {
-		return nil, constants.ErrSeasonNotFound
+		return nil, domain.ErrSeasonNotFound
 	}
 
 	// Check for overlapping dates using business logic
@@ -78,7 +77,7 @@ func (s *PlayerTeamDomainService) CreatePlayerTeam(ctx context.Context, playerTe
 		return nil, fmt.Errorf("failed to check date overlaps: %w", err)
 	}
 	if hasOverlap {
-		return nil, constants.ErrOverlappingDates
+		return nil, domain.ErrOverlappingDates
 	}
 
 	// Create the player team relationship
@@ -91,7 +90,7 @@ func (s *PlayerTeamDomainService) CreatePlayerTeam(ctx context.Context, playerTe
 
 func (s *PlayerTeamDomainService) GetPlayerTeamByID(ctx context.Context, id uint64) (*domain.PlayerTeam, error) {
 	if id == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	playerTeam, err := s.playerTeamRepository.GetPlayerTeamByID(ctx, id)
@@ -99,7 +98,7 @@ func (s *PlayerTeamDomainService) GetPlayerTeamByID(ctx context.Context, id uint
 		return nil, fmt.Errorf("failed to get player team by ID: %w", err)
 	}
 	if playerTeam == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return playerTeam, nil
@@ -107,7 +106,7 @@ func (s *PlayerTeamDomainService) GetPlayerTeamByID(ctx context.Context, id uint
 
 func (s *PlayerTeamDomainService) GetPlayerTeamsByPlayerID(ctx context.Context, playerID uint64) ([]domain.PlayerTeam, error) {
 	if playerID == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	return s.playerTeamRepository.GetByPlayerID(ctx, playerID)
@@ -115,7 +114,7 @@ func (s *PlayerTeamDomainService) GetPlayerTeamsByPlayerID(ctx context.Context, 
 
 func (s *PlayerTeamDomainService) GetPlayerTeamsByTeamID(ctx context.Context, teamID uint64) ([]domain.PlayerTeam, error) {
 	if teamID == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	return s.playerTeamRepository.GetPlayerTeamsByTeamID(ctx, teamID)
@@ -123,7 +122,7 @@ func (s *PlayerTeamDomainService) GetPlayerTeamsByTeamID(ctx context.Context, te
 
 func (s *PlayerTeamDomainService) GetPlayerTeamsBySeasonID(ctx context.Context, seasonID uint64) ([]domain.PlayerTeam, error) {
 	if seasonID == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	return s.playerTeamRepository.GetPlayerTeamsBySeasonID(ctx, seasonID)
@@ -135,7 +134,7 @@ func (s *PlayerTeamDomainService) GetPaginatedPlayerTeams(ctx context.Context, s
 
 func (s *PlayerTeamDomainService) UpdatePlayerTeam(ctx context.Context, id uint64, updateData *domain.PlayerTeam) (*domain.PlayerTeam, error) {
 	if id == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Get existing player team
@@ -153,7 +152,7 @@ func (s *PlayerTeamDomainService) UpdatePlayerTeam(ctx context.Context, id uint6
 
 	// Validate updated entity
 	if !existingPlayerTeam.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check for overlapping dates (exclude current record)
@@ -172,7 +171,7 @@ func (s *PlayerTeamDomainService) UpdatePlayerTeam(ctx context.Context, id uint6
 		return nil, fmt.Errorf("failed to check date overlaps: %w", err)
 	}
 	if hasOverlap {
-		return nil, constants.ErrOverlappingDates
+		return nil, domain.ErrOverlappingDates
 	}
 
 	// Update the player team
@@ -185,7 +184,7 @@ func (s *PlayerTeamDomainService) UpdatePlayerTeam(ctx context.Context, id uint6
 
 func (s *PlayerTeamDomainService) DeletePlayerTeam(ctx context.Context, id uint64) error {
 	if id == 0 {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Check if player team exists
@@ -199,7 +198,7 @@ func (s *PlayerTeamDomainService) DeletePlayerTeam(ctx context.Context, id uint6
 
 func (s *PlayerTeamDomainService) DeletePlayerTeamsByPlayerID(ctx context.Context, playerID uint64) error {
 	if playerID == 0 {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	return s.playerTeamRepository.DeleteByPlayerID(ctx, playerID)

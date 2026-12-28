@@ -10,6 +10,7 @@ import (
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -58,7 +59,7 @@ func (h *ArticleHandler) CreateArticle(c *gin.Context) {
 	err := h.ArticleDomainService.CreateArticle(ctx, article)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("season_id", "Season not found"))
 			return
 		default:
@@ -96,7 +97,7 @@ func (h *ArticleHandler) GetArticleByID(c *gin.Context) {
 
 	article, err := h.ArticleDomainService.GetArticleByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("article"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -204,7 +205,7 @@ func (h *ArticleHandler) GetArticlesBySeasonID(c *gin.Context) {
 	articles, total, err := h.ArticleDomainService.GetArticlesBySeasonID(ctx, seasonID, sort, order, page, pageSize)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 			return
 		default:
@@ -257,7 +258,7 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 	// Get existing article first for the update mapper
 	existingArticle, err := h.ArticleDomainService.GetArticleByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("article"))
 			return
 		}
@@ -271,10 +272,10 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 	finalArticle, err := h.ArticleDomainService.UpdateArticle(ctx, id, updatedArticle)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordNotFound):
+		case errors.Is(err, domain.ErrRecordNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("article"))
 			return
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("season_id", "Season not found"))
 			return
 		default:
@@ -310,7 +311,7 @@ func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 	defer cancel()
 
 	err = h.ArticleDomainService.DeleteArticle(ctx, id)
-	if err != nil && !errors.Is(err, constants.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}

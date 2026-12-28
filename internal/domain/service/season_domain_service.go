@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -25,7 +24,7 @@ func NewSeasonDomainService(seasonRepository domain.SeasonRepository) *SeasonDom
 func (s *SeasonDomainService) CreateSeason(ctx context.Context, season *domain.Season) error {
 	// Validate domain rules
 	if !season.IsValid() {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Business rule: Check if season with same year already exists
@@ -34,7 +33,7 @@ func (s *SeasonDomainService) CreateSeason(ctx context.Context, season *domain.S
 		return fmt.Errorf("failed to check existing season: %w", err)
 	}
 	if existingSeason != nil {
-		return constants.ErrRecordAlreadyExists
+		return domain.ErrRecordAlreadyExists
 	}
 
 	// Business rule: If this season is set as current, ensure no overlapping current seasons
@@ -63,7 +62,7 @@ func (s *SeasonDomainService) GetSeasonByID(ctx context.Context, id uint64) (*do
 	}
 
 	if season == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return season, nil
@@ -72,7 +71,7 @@ func (s *SeasonDomainService) GetSeasonByID(ctx context.Context, id uint64) (*do
 // GetSeasonByYear retrieves a season by year.
 func (s *SeasonDomainService) GetSeasonByYear(ctx context.Context, year uint16) (*domain.Season, error) {
 	if year == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	season, err := s.seasonRepository.GetSeasonByYear(ctx, year)
@@ -81,7 +80,7 @@ func (s *SeasonDomainService) GetSeasonByYear(ctx context.Context, year uint16) 
 	}
 
 	if season == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return season, nil
@@ -95,7 +94,7 @@ func (s *SeasonDomainService) GetCurrentSeason(ctx context.Context) (*domain.Sea
 	}
 
 	if season == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return season, nil
@@ -131,7 +130,7 @@ func (s *SeasonDomainService) UpdateSeason(ctx context.Context, id uint64, seaso
 		return fmt.Errorf("failed to get existing season: %w", err)
 	}
 	if existingSeason == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	// Business rule: If updating year, check for uniqueness
@@ -141,7 +140,7 @@ func (s *SeasonDomainService) UpdateSeason(ctx context.Context, id uint64, seaso
 			return fmt.Errorf("failed to check year uniqueness: %w", err)
 		}
 		if conflictingSeason != nil && conflictingSeason.ID != id {
-			return constants.ErrRecordAlreadyExists
+			return domain.ErrRecordAlreadyExists
 		}
 	}
 

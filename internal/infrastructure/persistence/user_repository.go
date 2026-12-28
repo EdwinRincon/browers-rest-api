@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	persistenceMapper "github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
@@ -48,7 +47,7 @@ func (ur *UserRepositoryImpl) GetUserByID(ctx context.Context, id string) (*doma
 	var userModel model.User
 	result := ur.db.WithContext(ctx).
 		Preload("Role").
-		Where(constants.QueryIDEquals, id).
+		Where(whereID, id).
 		First(&userModel)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -109,11 +108,11 @@ func (ur *UserRepositoryImpl) UpdateUser(ctx context.Context, id string, user *d
 	userModel := ur.mapper.DomainToModel(user)
 	return ur.db.WithContext(ctx).
 		Model(&model.User{}).
-		Where(constants.QueryIDEquals, id).
+		Where(whereID, id).
 		Select("*").
 		Updates(userModel).Error
 }
 
 func (ur *UserRepositoryImpl) DeleteUser(ctx context.Context, id string) error {
-	return ur.db.WithContext(ctx).Delete(&model.User{}, constants.QueryIDEquals, id).Error
+	return ur.db.WithContext(ctx).Delete(&model.User{}, whereID, id).Error
 }

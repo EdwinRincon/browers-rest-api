@@ -11,10 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	whereIDClause = "id = ?"
-)
-
 // ArticleRepositoryImpl implements domain.ArticleRepository interface.
 type ArticleRepositoryImpl struct {
 	db     *gorm.DB
@@ -34,7 +30,7 @@ func (ar *ArticleRepositoryImpl) GetArticleByID(ctx context.Context, id uint64) 
 	var article model.Article
 	result := ar.db.WithContext(ctx).
 		Preload("Season").
-		Where(whereIDClause, id).
+		Where(whereID, id).
 		First(&article)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -145,11 +141,11 @@ func (ar *ArticleRepositoryImpl) UpdateArticle(ctx context.Context, id uint64, a
 	modelArticle := ar.mapper.DomainToModel(article)
 	return ar.db.WithContext(ctx).
 		Model(&model.Article{}).
-		Where(whereIDClause, id).
+		Where(whereID, id).
 		Select("*").
 		Updates(modelArticle).Error
 }
 
 func (ar *ArticleRepositoryImpl) DeleteArticle(ctx context.Context, id uint64) error {
-	return ar.db.WithContext(ctx).Delete(&model.Article{}, whereIDClause, id).Error
+	return ar.db.WithContext(ctx).Delete(&model.Article{}, whereID, id).Error
 }

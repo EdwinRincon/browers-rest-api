@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -37,7 +36,7 @@ func NewPlayerStatsDomainService(
 func (s *PlayerStatsDomainService) CreatePlayerStat(ctx context.Context, playerStat *domain.PlayerStat) error {
 	// Validate domain rules
 	if !playerStat.IsValid() {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Validate Player exists
@@ -46,7 +45,7 @@ func (s *PlayerStatsDomainService) CreatePlayerStat(ctx context.Context, playerS
 		return fmt.Errorf("failed to check player: %w", err)
 	}
 	if player == nil {
-		return constants.ErrPlayerNotFound
+		return domain.ErrPlayerNotFound
 	}
 
 	// Validate Match exists
@@ -55,7 +54,7 @@ func (s *PlayerStatsDomainService) CreatePlayerStat(ctx context.Context, playerS
 		return fmt.Errorf("failed to check match: %w", err)
 	}
 	if match == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	// Validate Season exists
@@ -64,7 +63,7 @@ func (s *PlayerStatsDomainService) CreatePlayerStat(ctx context.Context, playerS
 		return fmt.Errorf("failed to check season: %w", err)
 	}
 	if season == nil {
-		return constants.ErrSeasonNotFound
+		return domain.ErrSeasonNotFound
 	}
 
 	// Validate Team exists if provided
@@ -74,7 +73,7 @@ func (s *PlayerStatsDomainService) CreatePlayerStat(ctx context.Context, playerS
 			return fmt.Errorf("failed to check team: %w", err)
 		}
 		if team == nil {
-			return constants.ErrTeamNotFound
+			return domain.ErrTeamNotFound
 		}
 	}
 
@@ -83,7 +82,7 @@ func (s *PlayerStatsDomainService) CreatePlayerStat(ctx context.Context, playerS
 
 func (s *PlayerStatsDomainService) GetPlayerStatByID(ctx context.Context, id uint64) (*domain.PlayerStat, error) {
 	if id == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	playerStat, err := s.playerStatsRepository.GetPlayerStatByID(ctx, id)
@@ -91,7 +90,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatByID(ctx context.Context, id uin
 		return nil, fmt.Errorf("failed to get player stat by ID: %w", err)
 	}
 	if playerStat == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return playerStat, nil
@@ -99,7 +98,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatByID(ctx context.Context, id uin
 
 func (s *PlayerStatsDomainService) GetPlayerStatsByPlayerID(ctx context.Context, playerID uint64) ([]domain.PlayerStat, error) {
 	if playerID == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if player exists
@@ -108,7 +107,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatsByPlayerID(ctx context.Context,
 		return nil, fmt.Errorf("failed to check player: %w", err)
 	}
 	if player == nil {
-		return nil, constants.ErrPlayerNotFound
+		return nil, domain.ErrPlayerNotFound
 	}
 
 	return s.playerStatsRepository.GetPlayerStatsByPlayerID(ctx, playerID)
@@ -116,7 +115,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatsByPlayerID(ctx context.Context,
 
 func (s *PlayerStatsDomainService) GetPlayerStatsByMatchID(ctx context.Context, matchID uint64) ([]domain.PlayerStat, error) {
 	if matchID == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if match exists
@@ -125,7 +124,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatsByMatchID(ctx context.Context, 
 		return nil, fmt.Errorf("failed to check match: %w", err)
 	}
 	if match == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return s.playerStatsRepository.GetPlayerStatsByMatchID(ctx, matchID)
@@ -133,7 +132,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatsByMatchID(ctx context.Context, 
 
 func (s *PlayerStatsDomainService) GetPlayerStatsBySeasonID(ctx context.Context, seasonID uint64) ([]domain.PlayerStat, error) {
 	if seasonID == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if season exists
@@ -142,7 +141,7 @@ func (s *PlayerStatsDomainService) GetPlayerStatsBySeasonID(ctx context.Context,
 		return nil, fmt.Errorf("failed to check season: %w", err)
 	}
 	if season == nil {
-		return nil, constants.ErrSeasonNotFound
+		return nil, domain.ErrSeasonNotFound
 	}
 
 	return s.playerStatsRepository.GetPlayerStatsBySeasonID(ctx, seasonID)
@@ -159,7 +158,7 @@ func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint
 		return nil, fmt.Errorf("failed to get player stat by ID: %w", err)
 	}
 	if existingPlayerStat == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// Apply updates to existing player stat
@@ -170,7 +169,7 @@ func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint
 			return nil, fmt.Errorf("failed to check team: %w", err)
 		}
 		if team == nil {
-			return nil, constants.ErrTeamNotFound
+			return nil, domain.ErrTeamNotFound
 		}
 		existingPlayerStat.TeamID = playerStat.TeamID
 	}
@@ -204,7 +203,7 @@ func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint
 
 	// Validate updated player stat
 	if !existingPlayerStat.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Update the player stat
@@ -218,7 +217,7 @@ func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint
 
 func (s *PlayerStatsDomainService) DeletePlayerStat(ctx context.Context, id uint64) error {
 	if id == 0 {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Check if player stat exists
@@ -227,7 +226,7 @@ func (s *PlayerStatsDomainService) DeletePlayerStat(ctx context.Context, id uint
 		return fmt.Errorf("failed to get player stat by ID: %w", err)
 	}
 	if existingPlayerStat == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	return s.playerStatsRepository.DeletePlayerStat(ctx, id)

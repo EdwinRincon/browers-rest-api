@@ -10,6 +10,7 @@ import (
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -53,16 +54,16 @@ func (h *PlayerStatsHandler) CreatePlayerStat(c *gin.Context) {
 	err := h.PlayerStatsDomainService.CreatePlayerStat(c.Request.Context(), domainPlayerStat)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrPlayerNotFound):
+		case errors.Is(err, domain.ErrPlayerNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidPlayerID))
 			return
-		case errors.Is(err, constants.ErrTeamNotFound):
+		case errors.Is(err, domain.ErrTeamNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidTeamID))
 			return
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidSeasonData))
 			return
-		case errors.Is(err, constants.ErrRecordNotFound):
+		case errors.Is(err, domain.ErrRecordNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgNotFound))
 			return
 		default:
@@ -96,7 +97,7 @@ func (h *PlayerStatsHandler) GetPlayerStatByID(c *gin.Context) {
 
 	playerStat, err := h.PlayerStatsDomainService.GetPlayerStatByID(c.Request.Context(), id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgNotFound))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -129,7 +130,7 @@ func (h *PlayerStatsHandler) GetPlayerStatsByPlayerID(c *gin.Context) {
 
 	playerStats, err := h.PlayerStatsDomainService.GetPlayerStatsByPlayerID(c.Request.Context(), playerID)
 	if err != nil {
-		if errors.Is(err, constants.ErrPlayerNotFound) {
+		if errors.Is(err, domain.ErrPlayerNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidPlayerID))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -162,7 +163,7 @@ func (h *PlayerStatsHandler) GetPlayerStatsByMatchID(c *gin.Context) {
 
 	playerStats, err := h.PlayerStatsDomainService.GetPlayerStatsByMatchID(c.Request.Context(), matchID)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidMatchID))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -195,7 +196,7 @@ func (h *PlayerStatsHandler) GetPlayerStatsBySeasonID(c *gin.Context) {
 
 	playerStats, err := h.PlayerStatsDomainService.GetPlayerStatsBySeasonID(c.Request.Context(), seasonID)
 	if err != nil {
-		if errors.Is(err, constants.ErrSeasonNotFound) {
+		if errors.Is(err, domain.ErrSeasonNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidSeasonData))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -292,9 +293,9 @@ func (h *PlayerStatsHandler) UpdatePlayerStat(c *gin.Context) {
 	playerStat, err := h.PlayerStatsDomainService.UpdatePlayerStat(c.Request.Context(), id, domainUpdate)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordNotFound):
+		case errors.Is(err, domain.ErrRecordNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgNotFound))
-		case errors.Is(err, constants.ErrTeamNotFound):
+		case errors.Is(err, domain.ErrTeamNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidTeamID))
 		default:
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -328,7 +329,7 @@ func (h *PlayerStatsHandler) DeletePlayerStat(c *gin.Context) {
 
 	err = h.PlayerStatsDomainService.DeletePlayerStat(c.Request.Context(), id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgNotFound))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))

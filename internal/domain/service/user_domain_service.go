@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -24,7 +23,7 @@ func NewUserDomainService(userRepository domain.UserRepository) *UserDomainServi
 func (s *UserDomainService) CreateUser(ctx context.Context, user *domain.User) (*domain.User, error) {
 	// Validate domain entity
 	if !user.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if a user with this username already exists
@@ -33,7 +32,7 @@ func (s *UserDomainService) CreateUser(ctx context.Context, user *domain.User) (
 		return nil, fmt.Errorf("failed to check existing user: %w", err)
 	}
 	if existing != nil {
-		return nil, constants.ErrRecordAlreadyExists
+		return nil, domain.ErrRecordAlreadyExists
 	}
 
 	// Create the user
@@ -52,7 +51,7 @@ func (s *UserDomainService) GetUserByUsername(ctx context.Context, username stri
 		return nil, err
 	}
 	if user == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return user, nil
 }
@@ -64,7 +63,7 @@ func (s *UserDomainService) GetUserByID(ctx context.Context, id string) (*domain
 		return nil, err
 	}
 	if user == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return user, nil
 }
@@ -82,7 +81,7 @@ func (s *UserDomainService) UpdateUser(ctx context.Context, id string, updates *
 		return nil, fmt.Errorf("failed to get user by ID: %w", err)
 	}
 	if existingUser == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// Apply updates to existing user
@@ -99,7 +98,7 @@ func (s *UserDomainService) UpdateUser(ctx context.Context, id string, updates *
 			return nil, fmt.Errorf("failed to check duplicate username: %w", err)
 		}
 		if dup != nil && dup.ID != existingUser.ID {
-			return nil, constants.ErrRecordAlreadyExists
+			return nil, domain.ErrRecordAlreadyExists
 		}
 		existingUser.Username = updates.Username
 	}
@@ -118,7 +117,7 @@ func (s *UserDomainService) UpdateUser(ctx context.Context, id string, updates *
 
 	// Validate updated user
 	if !existingUser.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Update the user
@@ -138,7 +137,7 @@ func (s *UserDomainService) DeleteUser(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to get user by ID: %w", err)
 	}
 	if user == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	return s.userRepository.DeleteUser(ctx, id)

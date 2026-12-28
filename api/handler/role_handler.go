@@ -53,7 +53,7 @@ func (h *RoleHandler) GetRoleByID(c *gin.Context) {
 
 	domainRole, err := h.RoleDomainService.GetRoleByID(c.Request.Context(), id)
 	if err != nil {
-		if err == constants.ErrRecordNotFound {
+		if err == domain.ErrRecordNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("role"))
 			return
 		}
@@ -95,7 +95,7 @@ func (h *RoleHandler) CreateRole(c *gin.Context) {
 
 	createdRole, err := h.RoleDomainService.CreateRole(ctx, domainRole)
 	if err != nil {
-		if err == constants.ErrRecordAlreadyExists {
+		if err == domain.ErrRecordAlreadyExists {
 			helper.WriteErrorResponse(c, helper.NewConflictError("role", "A role with this name already exists"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -148,9 +148,9 @@ func (h *RoleHandler) UpdateRole(c *gin.Context) {
 	updatedRole, err := h.RoleDomainService.UpdateRole(ctx, updateDomain)
 	if err != nil {
 		switch err {
-		case constants.ErrRecordNotFound:
+		case domain.ErrRecordNotFound:
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("role"))
-		case constants.ErrRecordAlreadyExists:
+		case domain.ErrRecordAlreadyExists:
 			helper.WriteErrorResponse(c, helper.NewConflictError("role", "A role with these details already exists"))
 		default:
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -187,9 +187,9 @@ func (h *RoleHandler) DeleteRole(c *gin.Context) {
 
 	err = h.RoleDomainService.DeleteRole(ctx, id)
 	if err != nil {
-		if err == constants.ErrRecordNotFound {
+		if err == domain.ErrRecordNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("role"))
-		} else if errors.Is(err, constants.ErrCannotDeleteSystemRole) {
+		} else if errors.Is(err, domain.ErrCannotDeleteSystemRole) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("role", "Cannot delete system role"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))

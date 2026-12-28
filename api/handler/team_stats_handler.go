@@ -8,8 +8,8 @@ import (
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -59,13 +59,13 @@ func (h *TeamStatsHandler) CreateTeamStats(c *gin.Context) {
 	err := h.TeamStatsDomainService.CreateTeamStats(ctx, teamStats)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordAlreadyExists):
+		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("team_stats", "Team stats already exist for this team and season"))
 			return
-		case errors.Is(err, constants.ErrTeamNotFound):
+		case errors.Is(err, domain.ErrTeamNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 			return
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 			return
 		default:
@@ -105,7 +105,7 @@ func (h *TeamStatsHandler) GetTeamStatsByID(c *gin.Context) {
 
 	teamStats, err := h.TeamStatsDomainService.GetTeamStatsByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team_stats"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -143,7 +143,7 @@ func (h *TeamStatsHandler) GetTeamStatsBySeasonID(c *gin.Context) {
 
 	teamStats, err := h.TeamStatsDomainService.GetTeamStatsBySeasonID(ctx, seasonID)
 	if err != nil {
-		if errors.Is(err, constants.ErrSeasonNotFound) {
+		if errors.Is(err, domain.ErrSeasonNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -181,7 +181,7 @@ func (h *TeamStatsHandler) GetTeamStatsByTeamID(c *gin.Context) {
 
 	teamStats, err := h.TeamStatsDomainService.GetTeamStatsByTeamID(ctx, teamID)
 	if err != nil {
-		if errors.Is(err, constants.ErrTeamNotFound) {
+		if errors.Is(err, domain.ErrTeamNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -279,7 +279,7 @@ func (h *TeamStatsHandler) UpdateTeamStats(c *gin.Context) {
 	// Get the current team stats to apply partial updates
 	currentTeamStats, err := h.TeamStatsDomainService.GetTeamStatsByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team_stats"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -293,16 +293,16 @@ func (h *TeamStatsHandler) UpdateTeamStats(c *gin.Context) {
 	updatedResult, err := h.TeamStatsDomainService.UpdateTeamStats(ctx, id, updatedTeamStats)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordNotFound):
+		case errors.Is(err, domain.ErrRecordNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team_stats"))
 			return
-		case errors.Is(err, constants.ErrRecordAlreadyExists):
+		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("team_stats", "Team stats already exist for this team and season combination"))
 			return
-		case errors.Is(err, constants.ErrTeamNotFound):
+		case errors.Is(err, domain.ErrTeamNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 			return
-		case errors.Is(err, constants.ErrSeasonNotFound):
+		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 			return
 		default:
@@ -339,7 +339,7 @@ func (h *TeamStatsHandler) DeleteTeamStats(c *gin.Context) {
 	defer cancel()
 
 	err = h.TeamStatsDomainService.DeleteTeamStats(ctx, id)
-	if err != nil && !errors.Is(err, constants.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}

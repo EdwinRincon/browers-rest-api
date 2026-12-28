@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -37,7 +36,7 @@ func (s *TeamDomainService) CreateTeam(ctx context.Context, team *domain.Team) (
 		return nil, fmt.Errorf("failed to check existing team: %w", err)
 	}
 	if existing != nil {
-		return nil, constants.ErrRecordAlreadyExists
+		return nil, domain.ErrRecordAlreadyExists
 	}
 
 	// Create the team
@@ -58,7 +57,7 @@ func (s *TeamDomainService) GetTeamByID(ctx context.Context, id uint64) (*domain
 		return nil, fmt.Errorf("failed to get team by ID: %w", err)
 	}
 	if team == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return team, nil
@@ -74,7 +73,7 @@ func (s *TeamDomainService) GetTeamByName(ctx context.Context, name string) (*do
 		return nil, fmt.Errorf("failed to get team by name: %w", err)
 	}
 	if team == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return team, nil
@@ -100,7 +99,7 @@ func (s *TeamDomainService) UpdateTeam(ctx context.Context, id uint64, updates *
 		return nil, fmt.Errorf("failed to get existing team: %w", err)
 	}
 	if existingTeam == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// Update fields
@@ -147,7 +146,7 @@ func (s *TeamDomainService) DeleteTeam(ctx context.Context, id uint64) error {
 		return fmt.Errorf("failed to check existing team: %w", err)
 	}
 	if existing == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	// Delete the team

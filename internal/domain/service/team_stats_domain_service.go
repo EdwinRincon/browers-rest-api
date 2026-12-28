@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -33,7 +32,7 @@ func (s *TeamStatsDomainService) CreateTeamStats(ctx context.Context, teamStats 
 		return fmt.Errorf("failed to check team existence: %w", err)
 	}
 	if team == nil {
-		return constants.ErrTeamNotFound
+		return domain.ErrTeamNotFound
 	}
 
 	// Validate that the season exists
@@ -42,7 +41,7 @@ func (s *TeamStatsDomainService) CreateTeamStats(ctx context.Context, teamStats 
 		return fmt.Errorf("failed to check season existence: %w", err)
 	}
 	if season == nil {
-		return constants.ErrSeasonNotFound
+		return domain.ErrSeasonNotFound
 	}
 
 	// Check if team stats already exist for this season and team combination
@@ -51,7 +50,7 @@ func (s *TeamStatsDomainService) CreateTeamStats(ctx context.Context, teamStats 
 		return fmt.Errorf("failed to check existing team stats: %w", err)
 	}
 	if existing != nil {
-		return constants.ErrRecordAlreadyExists
+		return domain.ErrRecordAlreadyExists
 	}
 
 	if err := s.teamStatsRepository.CreateTeamStats(ctx, teamStats); err != nil {
@@ -68,7 +67,7 @@ func (s *TeamStatsDomainService) GetTeamStatsByID(ctx context.Context, id uint64
 		return nil, err
 	}
 	if teamStats == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return teamStats, nil
 }
@@ -80,7 +79,7 @@ func (s *TeamStatsDomainService) GetTeamStatsBySeasonAndTeam(ctx context.Context
 		return nil, err
 	}
 	if teamStats == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return teamStats, nil
 }
@@ -92,7 +91,7 @@ func (s *TeamStatsDomainService) GetTeamStatsBySeasonID(ctx context.Context, sea
 		return nil, fmt.Errorf("failed to check season existence: %w", err)
 	}
 	if season == nil {
-		return nil, constants.ErrSeasonNotFound
+		return nil, domain.ErrSeasonNotFound
 	}
 
 	return s.teamStatsRepository.GetTeamStatsBySeasonID(ctx, seasonID)
@@ -105,7 +104,7 @@ func (s *TeamStatsDomainService) GetTeamStatsByTeamID(ctx context.Context, teamI
 		return nil, fmt.Errorf("failed to check team existence: %w", err)
 	}
 	if team == nil {
-		return nil, constants.ErrTeamNotFound
+		return nil, domain.ErrTeamNotFound
 	}
 
 	return s.teamStatsRepository.GetTeamStatsByTeamID(ctx, teamID)
@@ -123,7 +122,7 @@ func (s *TeamStatsDomainService) UpdateTeamStats(ctx context.Context, teamStatsI
 		return nil, fmt.Errorf("failed to get team stats by ID: %w", err)
 	}
 	if currentTeamStats == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// Validate team if being updated
@@ -133,7 +132,7 @@ func (s *TeamStatsDomainService) UpdateTeamStats(ctx context.Context, teamStatsI
 			return nil, fmt.Errorf("failed to check team existence: %w", err)
 		}
 		if team == nil {
-			return nil, constants.ErrTeamNotFound
+			return nil, domain.ErrTeamNotFound
 		}
 	}
 
@@ -144,7 +143,7 @@ func (s *TeamStatsDomainService) UpdateTeamStats(ctx context.Context, teamStatsI
 			return nil, fmt.Errorf("failed to check season existence: %w", err)
 		}
 		if season == nil {
-			return nil, constants.ErrSeasonNotFound
+			return nil, domain.ErrSeasonNotFound
 		}
 	}
 
@@ -155,7 +154,7 @@ func (s *TeamStatsDomainService) UpdateTeamStats(ctx context.Context, teamStatsI
 			return nil, fmt.Errorf("failed to check duplicate team stats: %w", err)
 		}
 		if existing != nil && existing.ID != currentTeamStats.ID {
-			return nil, constants.ErrRecordAlreadyExists
+			return nil, domain.ErrRecordAlreadyExists
 		}
 	}
 

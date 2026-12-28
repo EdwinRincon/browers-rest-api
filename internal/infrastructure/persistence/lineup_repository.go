@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
@@ -34,9 +33,9 @@ func (r *LineupRepositoryImpl) GetLineupByID(ctx context.Context, id uint64) (*d
 	result := r.db.WithContext(ctx).
 		Preload("Player").
 		Preload("Match").
-		Preload(constants.PreloadMatchHomeTeam).
-		Preload(constants.PreloadMatchAwayTeam).
-		Where(constants.QueryIDEquals, id).
+		Preload(preloadMatchHomeTeam).
+		Preload(preloadMatchAwayTeam).
+		Where(whereID, id).
 		First(&lineupModel)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -68,8 +67,8 @@ func (r *LineupRepositoryImpl) GetLineupsByPlayerID(ctx context.Context, playerI
 	var lineupModels []model.Lineup
 	result := r.db.WithContext(ctx).
 		Preload("Match").
-		Preload(constants.PreloadMatchHomeTeam).
-		Preload(constants.PreloadMatchAwayTeam).
+		Preload(preloadMatchHomeTeam).
+		Preload(preloadMatchAwayTeam).
 		Where("player_id = ?", playerID).
 		Find(&lineupModels)
 
@@ -94,8 +93,8 @@ func (r *LineupRepositoryImpl) GetPaginatedLineups(ctx context.Context, sort str
 	query := r.db.WithContext(ctx).Model(&model.Lineup{}).
 		Preload("Player").
 		Preload("Match").
-		Preload(constants.PreloadMatchHomeTeam).
-		Preload(constants.PreloadMatchAwayTeam)
+		Preload(preloadMatchHomeTeam).
+		Preload(preloadMatchAwayTeam)
 
 	// Apply sorting (safe and validated)
 	col, raw, err := BuildOrderClause(EntityLineup, sort, order)
@@ -125,13 +124,13 @@ func (r *LineupRepositoryImpl) UpdateLineup(ctx context.Context, id uint64, line
 	lineupModel := r.mapper.DomainToModel(lineup)
 	return r.db.WithContext(ctx).
 		Model(&model.Lineup{}).
-		Where(constants.QueryIDEquals, id).
+		Where(whereID, id).
 		Select("*").
 		Updates(lineupModel).Error
 }
 
 func (r *LineupRepositoryImpl) DeleteLineup(ctx context.Context, id uint64) error {
-	return r.db.WithContext(ctx).Delete(&model.Lineup{}, constants.QueryIDEquals, id).Error
+	return r.db.WithContext(ctx).Delete(&model.Lineup{}, whereID, id).Error
 }
 
 func (r *LineupRepositoryImpl) GetStartingLineupsByMatchID(ctx context.Context, matchID uint64) ([]domain.Lineup, error) {

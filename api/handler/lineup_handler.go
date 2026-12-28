@@ -5,8 +5,8 @@ import (
 	"strconv"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -45,15 +45,15 @@ func (h *LineupHandler) CreateLineup(c *gin.Context) {
 	lineupEntity := h.LineupMapper.CreateRequestToDomain(createRequest)
 
 	if err := h.LineupDomainService.CreateLineup(c.Request.Context(), lineupEntity); err != nil {
-		if err == constants.ErrInvalidData {
+		if err == domain.ErrInvalidData {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("data", "Invalid lineup data"))
 			return
 		}
-		if err == constants.ErrPlayerNotFound {
+		if err == domain.ErrPlayerNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
 			return
 		}
-		if err == constants.ErrMatchNotFound {
+		if err == domain.ErrMatchNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 			return
 		}
@@ -87,7 +87,7 @@ func (h *LineupHandler) GetLineupByID(c *gin.Context) {
 
 	lineup, err := h.LineupDomainService.GetLineupByID(c.Request.Context(), id)
 	if err != nil {
-		if err == constants.ErrLineupNotFound {
+		if err == domain.ErrLineupNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("lineup"))
 			return
 		}
@@ -140,11 +140,11 @@ func (h *LineupHandler) UpdateLineup(c *gin.Context) {
 	lineupEntity := h.LineupMapper.UpdateRequestToDomain(updateRequest, existingLineup)
 
 	if err := h.LineupDomainService.UpdateLineup(c.Request.Context(), id, lineupEntity); err != nil {
-		if err == constants.ErrLineupNotFound {
+		if err == domain.ErrLineupNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("lineup"))
 			return
 		}
-		if err == constants.ErrInvalidData {
+		if err == domain.ErrInvalidData {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("data", "Invalid lineup data"))
 			return
 		}
@@ -184,7 +184,7 @@ func (h *LineupHandler) DeleteLineup(c *gin.Context) {
 	}
 
 	if err := h.LineupDomainService.DeleteLineup(c.Request.Context(), id); err != nil {
-		if err == constants.ErrLineupNotFound {
+		if err == domain.ErrLineupNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("lineup"))
 			return
 		}
@@ -217,7 +217,7 @@ func (h *LineupHandler) GetPaginatedLineups(c *gin.Context) {
 
 	lineups, total, err := h.LineupDomainService.GetPaginatedLineups(c.Request.Context(), sort, order, page, pageSize)
 	if err != nil {
-		if err == constants.ErrInvalidPaginationParams {
+		if err == domain.ErrInvalidPaginationParams {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("pagination", "Invalid pagination parameters"))
 			return
 		}
@@ -255,7 +255,7 @@ func (h *LineupHandler) GetLineupsByMatchID(c *gin.Context) {
 
 	lineups, err := h.LineupDomainService.GetLineupsByMatchID(c.Request.Context(), matchID)
 	if err != nil {
-		if err == constants.ErrMatchNotFound {
+		if err == domain.ErrMatchNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 			return
 		}
@@ -289,7 +289,7 @@ func (h *LineupHandler) GetStartingLineupsByMatchID(c *gin.Context) {
 
 	lineups, err := h.LineupDomainService.GetStartingLineupsByMatchID(c.Request.Context(), matchID)
 	if err != nil {
-		if err == constants.ErrMatchNotFound {
+		if err == domain.ErrMatchNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 			return
 		}
@@ -323,7 +323,7 @@ func (h *LineupHandler) GetSubstitutesLineupsByMatchID(c *gin.Context) {
 
 	lineups, err := h.LineupDomainService.GetSubstitutesLineupsByMatchID(c.Request.Context(), matchID)
 	if err != nil {
-		if err == constants.ErrMatchNotFound {
+		if err == domain.ErrMatchNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 			return
 		}
@@ -357,7 +357,7 @@ func (h *LineupHandler) GetLineupsByPlayerID(c *gin.Context) {
 
 	lineups, err := h.LineupDomainService.GetLineupsByPlayerID(c.Request.Context(), playerID)
 	if err != nil {
-		if err == constants.ErrPlayerNotFound {
+		if err == domain.ErrPlayerNotFound {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
 			return
 		}

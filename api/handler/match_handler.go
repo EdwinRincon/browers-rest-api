@@ -8,8 +8,8 @@ import (
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -91,7 +91,7 @@ func (h *MatchHandler) GetMatchByID(c *gin.Context) {
 
 	match, err := h.MatchDomainService.GetMatchByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -129,7 +129,7 @@ func (h *MatchHandler) GetDetailedMatchByID(c *gin.Context) {
 
 	match, err := h.MatchDomainService.GetDetailedMatchByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -376,7 +376,7 @@ func (h *MatchHandler) UpdateMatch(c *gin.Context) {
 
 	updatedMatch, err := h.MatchDomainService.UpdateMatch(ctx, id, domainMatch)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("match"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -412,7 +412,7 @@ func (h *MatchHandler) DeleteMatch(c *gin.Context) {
 	defer cancel()
 
 	err = h.MatchDomainService.DeleteMatch(ctx, id)
-	if err != nil && !errors.Is(err, constants.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}

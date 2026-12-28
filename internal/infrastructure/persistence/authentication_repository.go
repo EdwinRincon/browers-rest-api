@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/mapper"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/pkg/jwt"
@@ -36,7 +35,7 @@ func NewAuthenticationRepository(roleRepository domain.RoleRepository) *Authenti
 // GenerateAccessToken creates a new JWT access token for the given user.
 func (r *AuthenticationRepository) GenerateAccessToken(ctx context.Context, user *domain.User) (string, error) {
 	if user == nil {
-		return "", constants.ErrInvalidData
+		return "", domain.ErrInvalidData
 	}
 
 	// Fetch the actual role name from the database using RoleID
@@ -46,7 +45,7 @@ func (r *AuthenticationRepository) GenerateAccessToken(ctx context.Context, user
 	}
 
 	if role == nil {
-		return "", constants.ErrRecordNotFound
+		return "", domain.ErrRecordNotFound
 	}
 
 	// Generate token using the actual role name from database
@@ -56,7 +55,7 @@ func (r *AuthenticationRepository) GenerateAccessToken(ctx context.Context, user
 // ValidateAccessToken validates a JWT token and returns authentication claims.
 func (r *AuthenticationRepository) ValidateAccessToken(ctx context.Context, token string) (*domain.AuthenticationClaims, error) {
 	if token == "" {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Create validator with JWT secret

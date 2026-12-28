@@ -11,11 +11,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const (
-	errClearCurrentSeasonFlag = "failed to clear current season flag: %w"
-	whereID                   = "id = ?"
-	whereSeasonID             = "season_id = ?"
-)
+const errClearCurrentSeasonFlag = "failed to clear current season flag: %w"
 
 type SeasonRepositoryImpl struct {
 	db     *gorm.DB

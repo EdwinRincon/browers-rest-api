@@ -8,8 +8,8 @@ import (
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -59,10 +59,10 @@ func (h *PlayerHandler) CreatePlayer(c *gin.Context) {
 	err := h.PlayerDomainService.CreatePlayer(ctx, player)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordAlreadyExists):
+		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("nick_name", "Nickname already exists"))
 			return
-		case errors.Is(err, constants.ErrInvalidData):
+		case errors.Is(err, domain.ErrInvalidData):
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("player", "Invalid player data"))
 			return
 		default:
@@ -101,7 +101,7 @@ func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 	defer cancel()
 	player, err := h.PlayerDomainService.GetPlayerByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -135,7 +135,7 @@ func (h *PlayerHandler) GetPlayerByNickName(c *gin.Context) {
 
 	player, err := h.PlayerDomainService.GetPlayerByNickName(ctx, nickname)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -236,11 +236,11 @@ func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 
 	updatedPlayer, err := h.PlayerDomainService.UpdatePlayer(ctx, id, playerUpdate)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
-		} else if errors.Is(err, constants.ErrRecordAlreadyExists) {
+		} else if errors.Is(err, domain.ErrRecordAlreadyExists) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("nick_name", "Nickname already exists"))
-		} else if errors.Is(err, constants.ErrInvalidData) {
+		} else if errors.Is(err, domain.ErrInvalidData) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("player", "Invalid player data"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -276,7 +276,7 @@ func (h *PlayerHandler) DeletePlayer(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 	err = h.PlayerDomainService.DeletePlayer(ctx, id)
-	if err != nil && !errors.Is(err, constants.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}

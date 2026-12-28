@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -28,7 +27,7 @@ func NewLineupDomainService(
 func (s *LineupDomainService) CreateLineup(ctx context.Context, lineup *domain.Lineup) error {
 	// Business validation
 	if !lineup.IsValid() {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Verify match exists
@@ -37,7 +36,7 @@ func (s *LineupDomainService) CreateLineup(ctx context.Context, lineup *domain.L
 		return err
 	}
 	if match == nil {
-		return constants.ErrMatchNotFound
+		return domain.ErrMatchNotFound
 	}
 
 	// Verify player exists
@@ -46,7 +45,7 @@ func (s *LineupDomainService) CreateLineup(ctx context.Context, lineup *domain.L
 		return err
 	}
 	if player == nil {
-		return constants.ErrPlayerNotFound
+		return domain.ErrPlayerNotFound
 	}
 
 	return s.lineupRepository.CreateLineup(ctx, lineup)
@@ -54,7 +53,7 @@ func (s *LineupDomainService) CreateLineup(ctx context.Context, lineup *domain.L
 
 func (s *LineupDomainService) GetLineupByID(ctx context.Context, id uint64) (*domain.Lineup, error) {
 	if id == 0 {
-		return nil, constants.ErrInvalidID
+		return nil, domain.ErrInvalidID
 	}
 
 	lineup, err := s.lineupRepository.GetLineupByID(ctx, id)
@@ -62,7 +61,7 @@ func (s *LineupDomainService) GetLineupByID(ctx context.Context, id uint64) (*do
 		return nil, err
 	}
 	if lineup == nil {
-		return nil, constants.ErrLineupNotFound
+		return nil, domain.ErrLineupNotFound
 	}
 
 	return lineup, nil
@@ -70,11 +69,11 @@ func (s *LineupDomainService) GetLineupByID(ctx context.Context, id uint64) (*do
 
 func (s *LineupDomainService) UpdateLineup(ctx context.Context, id uint64, lineup *domain.Lineup) error {
 	if id == 0 {
-		return constants.ErrInvalidID
+		return domain.ErrInvalidID
 	}
 
 	if !lineup.IsValid() {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Verify lineup exists
@@ -83,7 +82,7 @@ func (s *LineupDomainService) UpdateLineup(ctx context.Context, id uint64, lineu
 		return err
 	}
 	if existing == nil {
-		return constants.ErrLineupNotFound
+		return domain.ErrLineupNotFound
 	}
 
 	return s.lineupRepository.UpdateLineup(ctx, id, lineup)
@@ -91,7 +90,7 @@ func (s *LineupDomainService) UpdateLineup(ctx context.Context, id uint64, lineu
 
 func (s *LineupDomainService) DeleteLineup(ctx context.Context, id uint64) error {
 	if id == 0 {
-		return constants.ErrInvalidID
+		return domain.ErrInvalidID
 	}
 
 	// Verify lineup exists
@@ -100,7 +99,7 @@ func (s *LineupDomainService) DeleteLineup(ctx context.Context, id uint64) error
 		return err
 	}
 	if existing == nil {
-		return constants.ErrLineupNotFound
+		return domain.ErrLineupNotFound
 	}
 
 	return s.lineupRepository.DeleteLineup(ctx, id)
@@ -108,7 +107,7 @@ func (s *LineupDomainService) DeleteLineup(ctx context.Context, id uint64) error
 
 func (s *LineupDomainService) GetPaginatedLineups(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Lineup, int64, error) {
 	if page < 0 || pageSize <= 0 {
-		return nil, 0, constants.ErrInvalidPaginationParams
+		return nil, 0, domain.ErrInvalidPaginationParams
 	}
 
 	return s.lineupRepository.GetPaginatedLineups(ctx, sort, order, page, pageSize)
@@ -116,7 +115,7 @@ func (s *LineupDomainService) GetPaginatedLineups(ctx context.Context, sort stri
 
 func (s *LineupDomainService) GetLineupsByMatchID(ctx context.Context, matchID uint64) ([]domain.Lineup, error) {
 	if matchID == 0 {
-		return nil, constants.ErrInvalidID
+		return nil, domain.ErrInvalidID
 	}
 
 	// Verify match exists
@@ -125,7 +124,7 @@ func (s *LineupDomainService) GetLineupsByMatchID(ctx context.Context, matchID u
 		return nil, err
 	}
 	if match == nil {
-		return nil, constants.ErrMatchNotFound
+		return nil, domain.ErrMatchNotFound
 	}
 
 	return s.lineupRepository.GetLineupsByMatchID(ctx, matchID)
@@ -133,7 +132,7 @@ func (s *LineupDomainService) GetLineupsByMatchID(ctx context.Context, matchID u
 
 func (s *LineupDomainService) GetStartingLineupsByMatchID(ctx context.Context, matchID uint64) ([]domain.Lineup, error) {
 	if matchID == 0 {
-		return nil, constants.ErrInvalidID
+		return nil, domain.ErrInvalidID
 	}
 
 	// Verify match exists
@@ -142,7 +141,7 @@ func (s *LineupDomainService) GetStartingLineupsByMatchID(ctx context.Context, m
 		return nil, err
 	}
 	if match == nil {
-		return nil, constants.ErrMatchNotFound
+		return nil, domain.ErrMatchNotFound
 	}
 
 	return s.lineupRepository.GetStartingLineupsByMatchID(ctx, matchID)
@@ -150,7 +149,7 @@ func (s *LineupDomainService) GetStartingLineupsByMatchID(ctx context.Context, m
 
 func (s *LineupDomainService) GetSubstitutesLineupsByMatchID(ctx context.Context, matchID uint64) ([]domain.Lineup, error) {
 	if matchID == 0 {
-		return nil, constants.ErrInvalidID
+		return nil, domain.ErrInvalidID
 	}
 
 	// Verify match exists
@@ -159,7 +158,7 @@ func (s *LineupDomainService) GetSubstitutesLineupsByMatchID(ctx context.Context
 		return nil, err
 	}
 	if match == nil {
-		return nil, constants.ErrMatchNotFound
+		return nil, domain.ErrMatchNotFound
 	}
 
 	return s.lineupRepository.GetSubstitutesLineupsByMatchID(ctx, matchID)
@@ -167,7 +166,7 @@ func (s *LineupDomainService) GetSubstitutesLineupsByMatchID(ctx context.Context
 
 func (s *LineupDomainService) GetLineupsByPlayerID(ctx context.Context, playerID uint64) ([]domain.Lineup, error) {
 	if playerID == 0 {
-		return nil, constants.ErrInvalidID
+		return nil, domain.ErrInvalidID
 	}
 
 	// Verify player exists
@@ -176,7 +175,7 @@ func (s *LineupDomainService) GetLineupsByPlayerID(ctx context.Context, playerID
 		return nil, err
 	}
 	if player == nil {
-		return nil, constants.ErrPlayerNotFound
+		return nil, domain.ErrPlayerNotFound
 	}
 
 	return s.lineupRepository.GetLineupsByPlayerID(ctx, playerID)

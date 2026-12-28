@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -22,7 +21,7 @@ func NewRoleDomainService(roleRepository domain.RoleRepository) *RoleDomainServi
 func (s *RoleDomainService) CreateRole(ctx context.Context, role *domain.Role) (*domain.Role, error) {
 	// Domain validation
 	if !role.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if role already exists
@@ -31,7 +30,7 @@ func (s *RoleDomainService) CreateRole(ctx context.Context, role *domain.Role) (
 		return nil, fmt.Errorf("failed to check existing role: %w", err)
 	}
 	if existingRole != nil {
-		return nil, constants.ErrRecordAlreadyExists
+		return nil, domain.ErrRecordAlreadyExists
 	}
 
 	// Create through repository (adapter handles conversion)
@@ -47,7 +46,7 @@ func (s *RoleDomainService) CreateRole(ctx context.Context, role *domain.Role) (
 // GetRoleByID retrieves a role by its ID with domain logic.
 func (s *RoleDomainService) GetRoleByID(ctx context.Context, id uint64) (*domain.Role, error) {
 	if id == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	domainRole, err := s.roleRepository.GetRoleByID(ctx, id)
@@ -55,7 +54,7 @@ func (s *RoleDomainService) GetRoleByID(ctx context.Context, id uint64) (*domain
 		return nil, fmt.Errorf("failed to get role: %w", err)
 	}
 	if domainRole == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return domainRole, nil
@@ -64,7 +63,7 @@ func (s *RoleDomainService) GetRoleByID(ctx context.Context, id uint64) (*domain
 // GetRoleByName retrieves a role by its name with domain logic.
 func (s *RoleDomainService) GetRoleByName(ctx context.Context, name string) (*domain.Role, error) {
 	if name == "" {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	domainRole, err := s.roleRepository.GetRoleByName(ctx, name)
@@ -72,7 +71,7 @@ func (s *RoleDomainService) GetRoleByName(ctx context.Context, name string) (*do
 		return nil, fmt.Errorf("failed to get role by name: %w", err)
 	}
 	if domainRole == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return domainRole, nil
@@ -82,7 +81,7 @@ func (s *RoleDomainService) GetRoleByName(ctx context.Context, name string) (*do
 func (s *RoleDomainService) UpdateRole(ctx context.Context, role *domain.Role) (*domain.Role, error) {
 	// Domain validation
 	if !role.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if role exists
@@ -91,7 +90,7 @@ func (s *RoleDomainService) UpdateRole(ctx context.Context, role *domain.Role) (
 		return nil, fmt.Errorf("failed to check existing role: %w", err)
 	}
 	if existingRole == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// Check if name is being changed to an existing name
@@ -101,7 +100,7 @@ func (s *RoleDomainService) UpdateRole(ctx context.Context, role *domain.Role) (
 			return nil, fmt.Errorf("failed to check name conflict: %w", err)
 		}
 		if conflictingRole != nil && conflictingRole.ID != role.ID {
-			return nil, constants.ErrRecordAlreadyExists
+			return nil, domain.ErrRecordAlreadyExists
 		}
 	}
 
@@ -116,7 +115,7 @@ func (s *RoleDomainService) UpdateRole(ctx context.Context, role *domain.Role) (
 		return nil, fmt.Errorf("failed to fetch updated role: %w", err)
 	}
 	if updatedRole == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return updatedRole, nil
@@ -125,7 +124,7 @@ func (s *RoleDomainService) UpdateRole(ctx context.Context, role *domain.Role) (
 // DeleteRole deletes a role with domain business rules.
 func (s *RoleDomainService) DeleteRole(ctx context.Context, id uint64) error {
 	if id == 0 {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Get role to check business rules
@@ -134,12 +133,12 @@ func (s *RoleDomainService) DeleteRole(ctx context.Context, id uint64) error {
 		return fmt.Errorf("failed to get role for deletion: %w", err)
 	}
 	if domainRole == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	// Apply domain business rules
 	if !domainRole.CanBeDeleted() {
-		return constants.ErrCannotDeleteSystemRole
+		return domain.ErrCannotDeleteSystemRole
 	}
 
 	// Proceed with deletion
@@ -186,12 +185,12 @@ func (s *RoleDomainService) GetPaginatedRoles(ctx context.Context, sort string, 
 // ValidateRole performs comprehensive domain validation on a role.
 func (s *RoleDomainService) ValidateRole(role *domain.Role) error {
 	if role == nil {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Use domain entity validation
 	if !role.IsValid() {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	return nil

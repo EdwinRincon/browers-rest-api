@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -30,7 +29,7 @@ func (s *MatchDomainService) GetMatchByID(ctx context.Context, id uint64) (*doma
 		return nil, err
 	}
 	if match == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return match, nil
 }
@@ -42,7 +41,7 @@ func (s *MatchDomainService) GetDetailedMatchByID(ctx context.Context, id uint64
 		return nil, err
 	}
 	if match == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return match, nil
 }
@@ -74,7 +73,7 @@ func (s *MatchDomainService) UpdateMatch(ctx context.Context, id uint64, match *
 		return nil, err
 	}
 	if existingMatch == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	if err := s.matchRepository.UpdateMatch(ctx, id, match); err != nil {
@@ -93,7 +92,7 @@ func (s *MatchDomainService) DeleteMatch(ctx context.Context, id uint64) error {
 		return err
 	}
 	if existingMatch == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	return s.matchRepository.DeleteMatch(ctx, id)

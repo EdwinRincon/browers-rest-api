@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -26,8 +25,8 @@ func (s *ArticleDomainService) CreateArticle(ctx context.Context, article *domai
 	// Verify that the season exists
 	_, err := s.seasonRepository.GetSeasonByID(ctx, article.SeasonID)
 	if err != nil {
-		if err == constants.ErrRecordNotFound {
-			return constants.ErrSeasonNotFound
+		if err == domain.ErrRecordNotFound {
+			return domain.ErrSeasonNotFound
 		}
 		return err
 	}
@@ -42,7 +41,7 @@ func (s *ArticleDomainService) GetArticleByID(ctx context.Context, id uint64) (*
 		return nil, err
 	}
 	if article == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 	return article, nil
 }
@@ -57,8 +56,8 @@ func (s *ArticleDomainService) GetArticlesBySeasonID(ctx context.Context, season
 	// Verify that the season exists
 	_, err := s.seasonRepository.GetSeasonByID(ctx, seasonID)
 	if err != nil {
-		if err == constants.ErrRecordNotFound {
-			return nil, 0, constants.ErrSeasonNotFound
+		if err == domain.ErrRecordNotFound {
+			return nil, 0, domain.ErrSeasonNotFound
 		}
 		return nil, 0, err
 	}
@@ -74,15 +73,15 @@ func (s *ArticleDomainService) UpdateArticle(ctx context.Context, articleID uint
 		return nil, err
 	}
 	if existingArticle == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// If updating season, verify it exists
 	if updatedArticle.SeasonID != 0 && updatedArticle.SeasonID != existingArticle.SeasonID {
 		_, err := s.seasonRepository.GetSeasonByID(ctx, updatedArticle.SeasonID)
 		if err != nil {
-			if err == constants.ErrRecordNotFound {
-				return nil, constants.ErrSeasonNotFound
+			if err == domain.ErrRecordNotFound {
+				return nil, domain.ErrSeasonNotFound
 			}
 			return nil, err
 		}

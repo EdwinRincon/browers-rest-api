@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
@@ -37,7 +36,7 @@ func (mr *MatchRepositoryImpl) GetMatchByID(ctx context.Context, id uint64) (*do
 		Preload("HomeTeam").
 		Preload("AwayTeam").
 		Preload("MVPPlayer").
-		Where(constants.QueryIDEquals, id).
+		Where(whereID, id).
 		First(&match)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -61,7 +60,7 @@ func (mr *MatchRepositoryImpl) GetDetailedMatchByID(ctx context.Context, id uint
 		Preload("Lineups.Player").
 		Preload("PlayerStats").
 		Preload("PlayerStats.Player").
-		Where(constants.QueryIDEquals, id).
+		Where(whereID, id).
 		First(&match)
 
 	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
@@ -228,7 +227,7 @@ func (mr *MatchRepositoryImpl) UpdateMatch(ctx context.Context, id uint64, match
 	modelMatch := mr.mapper.DomainToModel(match)
 	return mr.db.WithContext(ctx).
 		Model(&model.Match{}).
-		Where(constants.QueryIDEquals, id).
+		Where(whereID, id).
 		Updates(modelMatch).Error
 }
 

@@ -183,7 +183,7 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 	user, err := h.UserDomainService.GetUserByUsername(ctx, googleUser.Email)
-	if err != nil && !errors.Is(err, constants.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}
@@ -270,7 +270,7 @@ func (h *UserHandler) GetCurrentUser(c *gin.Context) {
 
 	user, err := h.UserDomainService.GetUserByUsername(ctx, usernameStr)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("user"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -377,7 +377,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	createdUser, err := h.UserDomainService.CreateUser(ctx, domainUser)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordAlreadyExists):
+		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("username", "Username already exists"))
 			return
 		default:
@@ -411,7 +411,7 @@ func (h *UserHandler) GetUserByUsername(c *gin.Context) {
 
 	user, err := h.UserDomainService.GetUserByUsername(ctx, username)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("user"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -508,11 +508,11 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 
 	updatedUser, err := h.UserDomainService.UpdateUser(ctx, userIDStr, domainUpdates)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("user"))
 			return
 		}
-		if errors.Is(err, constants.ErrRecordAlreadyExists) {
+		if errors.Is(err, domain.ErrRecordAlreadyExists) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("username", "Username already exists"))
 			return
 		}
@@ -547,7 +547,7 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 	defer cancel()
 
 	err = h.UserDomainService.DeleteUser(ctx, id.String())
-	if err != nil && !errors.Is(err, constants.ErrRecordNotFound) {
+	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		return
 	}

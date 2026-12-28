@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
@@ -23,7 +22,7 @@ func NewPlayerDomainService(playerRepository domain.PlayerRepository) *PlayerDom
 func (s *PlayerDomainService) CreatePlayer(ctx context.Context, player *domain.Player) error {
 	// Validate domain rules
 	if !player.IsValid() {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Business rule: Check if player with same nickname already exists
@@ -32,7 +31,7 @@ func (s *PlayerDomainService) CreatePlayer(ctx context.Context, player *domain.P
 		return fmt.Errorf("failed to check existing player: %w", err)
 	}
 	if existingPlayer != nil {
-		return constants.ErrRecordAlreadyExists
+		return domain.ErrRecordAlreadyExists
 	}
 
 	return s.playerRepository.CreatePlayer(ctx, player)
@@ -40,7 +39,7 @@ func (s *PlayerDomainService) CreatePlayer(ctx context.Context, player *domain.P
 
 func (s *PlayerDomainService) GetPlayerByID(ctx context.Context, id uint64) (*domain.Player, error) {
 	if id == 0 {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	player, err := s.playerRepository.GetPlayerByID(ctx, id)
@@ -49,7 +48,7 @@ func (s *PlayerDomainService) GetPlayerByID(ctx context.Context, id uint64) (*do
 	}
 
 	if player == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return player, nil
@@ -57,7 +56,7 @@ func (s *PlayerDomainService) GetPlayerByID(ctx context.Context, id uint64) (*do
 
 func (s *PlayerDomainService) GetPlayerByNickName(ctx context.Context, nickName string) (*domain.Player, error) {
 	if nickName == "" {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	player, err := s.playerRepository.GetPlayerByNickName(ctx, nickName)
@@ -66,7 +65,7 @@ func (s *PlayerDomainService) GetPlayerByNickName(ctx context.Context, nickName 
 	}
 
 	if player == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	return player, nil
@@ -85,7 +84,7 @@ func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, playe
 		return nil, fmt.Errorf("failed to get player by ID: %w", err)
 	}
 	if existingPlayer == nil {
-		return nil, constants.ErrRecordNotFound
+		return nil, domain.ErrRecordNotFound
 	}
 
 	// Apply updates to existing player
@@ -96,7 +95,7 @@ func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, playe
 			return nil, fmt.Errorf("failed to check nickname availability: %w", err)
 		}
 		if nickNameCheck != nil {
-			return nil, constants.ErrRecordAlreadyExists
+			return nil, domain.ErrRecordAlreadyExists
 		}
 		existingPlayer.NickName = player.NickName
 	}
@@ -130,7 +129,7 @@ func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, playe
 
 	// Validate updated player
 	if !existingPlayer.IsValid() {
-		return nil, constants.ErrInvalidData
+		return nil, domain.ErrInvalidData
 	}
 
 	// Update the player
@@ -144,7 +143,7 @@ func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, playe
 
 func (s *PlayerDomainService) DeletePlayer(ctx context.Context, id uint64) error {
 	if id == 0 {
-		return constants.ErrInvalidData
+		return domain.ErrInvalidData
 	}
 
 	// Check if player exists
@@ -153,7 +152,7 @@ func (s *PlayerDomainService) DeletePlayer(ctx context.Context, id uint64) error
 		return fmt.Errorf("failed to get player by ID: %w", err)
 	}
 	if existingPlayer == nil {
-		return constants.ErrRecordNotFound
+		return domain.ErrRecordNotFound
 	}
 
 	return s.playerRepository.DeletePlayer(ctx, id)

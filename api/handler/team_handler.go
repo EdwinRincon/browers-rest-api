@@ -10,6 +10,7 @@ import (
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -57,7 +58,7 @@ func (h *TeamHandler) CreateTeam(c *gin.Context) {
 	createdTeam, err := h.TeamDomainService.CreateTeam(ctx, team)
 	if err != nil {
 		switch {
-		case errors.Is(err, constants.ErrRecordAlreadyExists):
+		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("team", "A team with this name already exists"))
 			return
 		default:
@@ -94,7 +95,7 @@ func (h *TeamHandler) GetTeamByID(c *gin.Context) {
 	defer cancel()
 	team, err := h.TeamDomainService.GetTeamByID(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -189,9 +190,9 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 
 	updatedTeam, err := h.TeamDomainService.UpdateTeam(ctx, id, updates)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
-		} else if errors.Is(err, constants.ErrRecordAlreadyExists) {
+		} else if errors.Is(err, domain.ErrRecordAlreadyExists) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("team", "A team with this name already exists"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -227,7 +228,7 @@ func (h *TeamHandler) DeleteTeam(c *gin.Context) {
 	defer cancel()
 	err = h.TeamDomainService.DeleteTeam(ctx, id)
 	if err != nil {
-		if errors.Is(err, constants.ErrRecordNotFound) {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
 		} else {
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
