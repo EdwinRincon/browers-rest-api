@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/http/pprof" // #nosec G108 -- served only by the loopback development server below
 	"os"
 	"os/signal"
 	"syscall"
@@ -90,18 +91,19 @@ func NewServer() *Server {
 	// Create a new Gin instance without any middleware
 	r := gin.New()
 
-	// Add recovery middleware
-	r.Use(gin.Recovery())
+	if err := r.SetTrustedProxies(config.TrustedProxies()); err != nil {
+		slog.Error("Failed to configure trusted proxies", "error", err)
+		os.Exit(1)
+	}
 
-	// Add our structured logger middleware
-	r.Use(middleware.StructuredLogger())
-
-	// Add CORS and security headers middleware
-	r.Use(middleware.CORSMiddleware())
-	r.Use(middleware.SecurityHeadersMiddleware())
-
-	// Configurar Swagger
-	setupSwagger()
+	// The order matters: the logger must see the result of every later middleware
+	r.Use(
+		middleware.StructuredLogger(),
+		middleware.RecoveryMiddleware(),
+		middleware.SecurityHeadersMiddleware(),
+		middleware.CORSMiddleware(),
+		middleware.BodyLimitMiddleware(),
+	)
 
 	// Leer el puerto desde un archivo de configuración
 	port := config.GetPort()
@@ -132,8 +134,7 @@ func (s *Server) SetupRouter() {
 	// Configurar las rutas
 	initializeRoutes(s.Router, handlers, services)
 
-	// Configurar Swagger
-	s.Router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
+	registerSwagger(s.Router)
 }
 
 // Start initializes the server with HTTP configuration and handles graceful shutdown.
@@ -257,13 +258,19 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 // Infrastructure Setup Helpers
 // =====================================================
 
-// setupSwagger configures Swagger documentation settings.
-func setupSwagger() {
+// registerSwagger serves the API documentation in development only, because it maps
+// every administrative endpoint for an attacker.
+func registerSwagger(r *gin.Engine) {
+	if !config.IsDevelopment() {
+		return
+	}
+
 	docs.SwaggerInfo.BasePath = "/api"
 	docs.SwaggerInfo.Title = "BrowersFC API"
 	docs.SwaggerInfo.Description = "API para la gestión de la liga de fútbol BrowersFC"
 	docs.SwaggerInfo.Version = "1.0"
-	docs.SwaggerInfo.Schemes = []string{"https"}
+	docs.SwaggerInfo.Schemes = []string{"http"}
+	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 }
 
 // pprofAddr is loopback-only because profiles expose process internals.
@@ -272,9 +279,17 @@ const pprofAddr = "127.0.0.1:6060"
 // setupPprofServer starts a profiling server for development environments.
 func setupPprofServer() {
 	if config.IsDevelopment() {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/debug/pprof/", pprof.Index)
+		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+		server := &http.Server{Addr: pprofAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+
 		go func() {
 			slog.Info("Starting pprof server", "address", pprofAddr)
-			if err := http.ListenAndServe(pprofAddr, nil); err != nil {
+			if err := server.ListenAndServe(); err != nil {
 				slog.Error("Could not start pprof server", "error", err)
 				os.Exit(1)
 			}

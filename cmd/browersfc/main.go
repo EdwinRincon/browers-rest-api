@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"log/slog"
-	_ "net/http/pprof"
 	"os"
 
 	"github.com/EdwinRincon/browersfc-api/config"
