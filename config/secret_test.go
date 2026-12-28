@@ -71,3 +71,20 @@ func TestGetWebsiteSecret(t *testing.T) {
 		t.Error("a short secret was accepted")
 	}
 }
+
+func TestGetVAPIDPrivateKey(t *testing.T) {
+	t.Setenv("VAPID_PRIVATE_KEY_FILE", "")
+	if key, err := GetVAPIDPrivateKey(); key != nil || err != nil {
+		t.Errorf("without a file = %d bytes, %v; want none", len(key), err)
+	}
+	for content, valid := range map[string]bool{
+		strings.Repeat("A", 43) + "=\n": true, // 32 bytes
+		strings.Repeat("A", 40):         false,
+		strings.Repeat("?", 44):         false,
+	} {
+		writeSecret(t, "VAPID_PRIVATE_KEY_FILE", content)
+		if key, err := GetVAPIDPrivateKey(); (err == nil) != valid || valid && len(key) != 32 {
+			t.Errorf("%q = %d bytes, %v; want valid %t", content, len(key), err, valid)
+		}
+	}
+}

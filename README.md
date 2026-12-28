@@ -3,7 +3,7 @@
 [![Test](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/test.yml/badge.svg)](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/test.yml)
 [![Lint](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/lint.yml/badge.svg)](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/lint.yml)
 
-REST API of Browers FC, a 7-a-side football club. It manages seasons, teams, the squad, matches, lineups and news, and calculates the standings and the player statistics from the matches. The website is [browersfc-web](https://github.com/EdwinRincon/browersfc-web).
+REST API of Browers FC, a 7-a-side football club. It manages seasons, teams, the squad, matches, lineups and news, and calculates the standings and the player statistics from the matches. It sends notifications to the browsers that ask for them. The website is [browersfc-web](https://github.com/EdwinRincon/browersfc-web).
 
 **Stack:** Go, Gin, GORM, PostgreSQL, passkeys (WebAuthn) and Docker.
 
@@ -45,6 +45,7 @@ The API listens on `http://localhost:5050` and, in development, serves its docum
 | `DB_URL_FILE`     | Yes      | File that holds the PostgreSQL URL                                          |
 | `JWT_SECRET_FILE` | Yes      | File that holds the signing secret, of at least 32 bytes                    |
 | `WEBSITE_SECRET_FILE` | No | File that holds the secret, of at least 32 bytes, that the website also has in `WEBSITE_SECRET`. With it, the request limits apply to each visitor of the website |
+| `VAPID_PRIVATE_KEY_FILE` | No | File that holds the key that signs the notifications, created with `openssl rand -base64 32`. Without it, there are none. Changing it cancels every subscription |
 | `WEB_ORIGIN`      | Yes      | Scheme and host of the website. Passkeys belong to its domain               |
 | `PORT`            | No       | Port of the server, `5050` by default                                       |
 | `GIN_MODE`        | No       | `debug` for local development. Any other value uses the production settings |
@@ -74,7 +75,7 @@ config/           Settings
 domain/           Entities and repository interfaces
 internal/
 ├── domain/service/    Business rules
-└── infrastructure/    PostgreSQL repositories and passkeys
+└── infrastructure/    PostgreSQL repositories, passkeys and notifications
 pkg/              Logging, tokens, schema, sample data and validation
 server/           Dependency wiring
 ```
@@ -98,7 +99,7 @@ TEST_DATABASE_URL='postgresql://postgres:test@localhost:5432/postgres?sslmode=di
 
 ## Deployment
 
-`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt` and `website_secret.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS.
+`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS.
 
 ## Security
 

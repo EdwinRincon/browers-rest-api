@@ -20,4 +20,8 @@ var (
 	ErrInvalidInvitation   = errors.New("invalid invitation")
 	ErrLastPasskey         = errors.New("cannot delete the last passkey")
 	ErrLastAdmin           = errors.New("cannot remove the last administrator")
+
+	ErrNotificationsDisabled = errors.New("notifications are not configured")
+	ErrSubscriptionGone      = errors.New("the browser cancelled the subscription")
+	ErrTooManySubscriptions  = errors.New("too many subscriptions")
 )

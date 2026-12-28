@@ -21,7 +21,8 @@ const (
 	// maxWebsiteRequests is for the pages that the website prepares for all its visitors.
 	maxWebsiteRequests = 6000
 
-	authPathPrefix = "/api/auth/"
+	authPathPrefix          = "/api/auth/"
+	notificationsPathPrefix = "/api/notifications/subscriptions"
 )
 
 // RateLimitMiddleware limits the requests of each client. The counters are in memory, so every
@@ -36,7 +37,7 @@ func RateLimitMiddleware() gin.HandlerFunc {
 		now := time.Now()
 		var allowed bool
 		switch {
-		case strings.HasPrefix(c.Request.URL.Path, authPathPrefix):
+		case writesWithoutAccount(c.Request.URL.Path):
 			allowed = auth.allow(client, now)
 		case c.GetBool(fromWebsiteKey):
 			allowed = website.allow(client, now)
@@ -51,6 +52,10 @@ func RateLimitMiddleware() gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+func writesWithoutAccount(path string) bool {
+	return strings.HasPrefix(path, authPathPrefix) || strings.HasPrefix(path, notificationsPathPrefix)
 }
 
 // rateLimiter counts the requests of each client in fixed windows. Every window starts with

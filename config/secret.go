@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,8 @@ import (
 const minJWTSecretBytes = 32
 
 const minWebsiteSecretBytes = 32
+
+const vapidKeyBytes = 32
 
 // readSecret returns the trimmed content of the file named by an environment
 // variable. Reading through os.Root keeps a symbolic link from pointing the
@@ -72,4 +75,22 @@ func GetWebsiteSecret() ([]byte, error) {
 		return nil, fmt.Errorf("the website secret must have at least %d bytes", minWebsiteSecretBytes)
 	}
 	return []byte(secret), nil
+}
+
+// GetVAPIDPrivateKey returns the key that signs the notifications, or nil if there is none: the
+// API works without notifications. Browsers accept only those signed with the key they
+// subscribed with, so changing it cancels every subscription.
+func GetVAPIDPrivateKey() ([]byte, error) {
+	if os.Getenv("VAPID_PRIVATE_KEY_FILE") == "" {
+		return nil, nil
+	}
+	secret, err := readSecret("VAPID_PRIVATE_KEY_FILE")
+	if err != nil {
+		return nil, err
+	}
+	key, err := base64.StdEncoding.DecodeString(secret)
+	if err != nil || len(key) != vapidKeyBytes {
+		return nil, fmt.Errorf("the VAPID private key must be %d random bytes in base64", vapidKeyBytes)
+	}
+	return key, nil
 }

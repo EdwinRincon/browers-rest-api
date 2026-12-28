@@ -85,6 +85,8 @@ const (
 	ReasonPlayerNotInSquad    = "player_not_in_squad"
 	ReasonNotClubMatch        = "not_club_match"
 	ReasonMVPNotInMatch       = "mvp_not_in_match"
+
+	ReasonTooManySubscriptions = "too_many_subscriptions"
 )
 
 // NewRecentLoginRequiredError creates a user-safe 403 error for operations that need a recent login

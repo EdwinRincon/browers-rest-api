@@ -13,6 +13,7 @@ services:
       - DB_URL_FILE=/run/secrets/db_url
       - JWT_SECRET_FILE=/run/secrets/jwt_secret
       - WEBSITE_SECRET_FILE=/run/secrets/website_secret
+      - VAPID_PRIVATE_KEY_FILE=/run/secrets/vapid_private_key
     deploy:
       resources:
         limits:
@@ -31,6 +32,7 @@ services:
       - db_url
       - jwt_secret
       - website_secret
+      - vapid_private_key
     read_only: true
     cap_drop:
       - ALL
@@ -84,3 +86,5 @@ secrets:
     file: ./secrets/jwt_secret.txt
   website_secret:
     file: ./secrets/website_secret.txt
+  vapid_private_key:
+    file: ./secrets/vapid_private_key.txt

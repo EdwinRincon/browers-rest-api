@@ -24,6 +24,7 @@ import (
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/passkey"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/push"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"github.com/EdwinRincon/browersfc-api/pkg/validation"
 )
@@ -55,6 +56,8 @@ type Repositories struct {
 	Invitation      domain.InvitationRepository
 	AuthChallenge   domain.AuthChallengeRepository
 	PasskeyVerifier domain.PasskeyVerifier
+	Subscription    domain.PushSubscriptionRepository
+	PushSender      domain.PushSender // nil without notifications
 }
 
 // Services contains the domain services, which implement the business rules.
@@ -71,21 +74,23 @@ type Services struct {
 	MatchDomain          *domainservice.MatchDomainService
 	StatisticsDomain     *domainservice.StatisticsDomainService
 	ArticleDomain        *domainservice.ArticleDomainService
+	NotificationDomain   *domainservice.NotificationDomainService
 }
 
 // Handlers contains HTTP adapters (driving adapters).
 // these represent the HTTP layer adapters.
 type Handlers struct {
-	Auth        *handler.AuthHandler
-	User        *handler.UserHandler
-	Role        *handler.RoleHandler
-	Team        *handler.TeamHandler
-	Player      *handler.PlayerHandler
-	SquadMember *handler.SquadMemberHandler
-	Season      *handler.SeasonHandler
-	Match       *handler.MatchHandler
-	Statistics  *handler.StatisticsHandler
-	Article     *handler.ArticleHandler
+	Auth         *handler.AuthHandler
+	User         *handler.UserHandler
+	Role         *handler.RoleHandler
+	Team         *handler.TeamHandler
+	Player       *handler.PlayerHandler
+	SquadMember  *handler.SquadMemberHandler
+	Season       *handler.SeasonHandler
+	Match        *handler.MatchHandler
+	Statistics   *handler.StatisticsHandler
+	Article      *handler.ArticleHandler
+	Notification *handler.NotificationHandler
 }
 
 // NewServer creates and configures a new server instance with middleware and security settings.
@@ -155,6 +160,7 @@ func (s *Server) SetupRouter() {
 		os.Exit(1)
 	}
 	repositories := initializeRepositories(db, s.JWTSecret, verifier)
+	repositories.PushSender = newPushSender(s.Web)
 	services := initializeServices(repositories)
 	handlers := initializeHandlers(services, s.Web)
 
@@ -201,6 +207,7 @@ func initializeRepositories(db *gorm.DB, jwtSecret []byte, verifier domain.Passk
 		Invitation:      persistence.NewInvitationRepository(db),
 		AuthChallenge:   persistence.NewAuthChallengeRepository(db),
 		PasskeyVerifier: verifier,
+		Subscription:    persistence.NewPushSubscriptionRepository(db),
 	}
 }
 
@@ -213,6 +220,7 @@ func initializeServices(repos *Repositories) *Services {
 	teamDomainService := domainservice.NewTeamDomainService(repos.Team)
 	playerDomainService := domainservice.NewPlayerDomainService(repos.Player)
 	squadMemberDomainService := domainservice.NewSquadMemberDomainService(repos.SquadMember)
+	notificationDomainService := domainservice.NewNotificationDomainService(repos.Subscription, repos.PushSender)
 	matchDomainService := domainservice.NewMatchDomainService(repos.Match, repos.SquadMember)
 	articleDomainService := domainservice.NewArticleDomainService(repos.Article, repos.Season)
 	authenticationDomainService := domainservice.NewAuthenticationDomainService(repos.Authentication, repos.User)
@@ -230,6 +238,7 @@ func initializeServices(repos *Repositories) *Services {
 		MatchDomain:          matchDomainService,
 		StatisticsDomain:     domainservice.NewStatisticsDomainService(repos.Statistics, repos.Season),
 		ArticleDomain:        articleDomainService,
+		NotificationDomain:   notificationDomainService,
 	}
 }
 
@@ -237,16 +246,17 @@ func initializeServices(repos *Repositories) *Services {
 // This represents the driving adapters (HTTP layer)
 func initializeHandlers(services *Services, web config.Web) *Handlers {
 	return &Handlers{
-		Auth:        handler.NewAuthHandler(services.AuthenticationDomain, services.PasskeyDomain, web),
-		User:        handler.NewUserHandler(services.UserDomain, services.RoleDomain),
-		Role:        handler.NewRoleHandler(services.RoleDomain),
-		Team:        handler.NewTeamHandler(services.TeamDomain),
-		Player:      handler.NewPlayerHandler(services.PlayerDomain, services.StatisticsDomain),
-		SquadMember: handler.NewSquadMemberHandler(services.SquadMemberDomain),
-		Season:      handler.NewSeasonHandler(services.SeasonDomain),
-		Article:     handler.NewArticleHandler(services.ArticleDomain),
-		Match:       handler.NewMatchHandler(services.MatchDomain),
-		Statistics:  handler.NewStatisticsHandler(services.StatisticsDomain),
+		Auth:         handler.NewAuthHandler(services.AuthenticationDomain, services.PasskeyDomain, web),
+		User:         handler.NewUserHandler(services.UserDomain, services.RoleDomain),
+		Role:         handler.NewRoleHandler(services.RoleDomain),
+		Team:         handler.NewTeamHandler(services.TeamDomain),
+		Player:       handler.NewPlayerHandler(services.PlayerDomain, services.StatisticsDomain),
+		SquadMember:  handler.NewSquadMemberHandler(services.SquadMemberDomain),
+		Season:       handler.NewSeasonHandler(services.SeasonDomain),
+		Article:      handler.NewArticleHandler(services.ArticleDomain),
+		Match:        handler.NewMatchHandler(services.MatchDomain),
+		Notification: handler.NewNotificationHandler(services.NotificationDomain),
+		Statistics:   handler.NewStatisticsHandler(services.StatisticsDomain),
 	}
 }
 
@@ -266,6 +276,7 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	router.InitializeSeasonRoutes(r, handlers.Season, authService)
 	router.InitializeArticleRoutes(r, handlers.Article, authService)
 	router.InitializeMatchRoutes(r, handlers.Match, authService)
+	router.InitializeNotificationRoutes(r, handlers.Notification)
 	router.InitializeStatisticsRoutes(r, handlers.Statistics)
 }
 
@@ -310,6 +321,25 @@ func setupPprofServer() {
 			}
 		}()
 	}
+}
+
+// newPushSender returns nil, without notifications, when there is no key.
+func newPushSender(web config.Web) domain.PushSender {
+	key, err := config.GetVAPIDPrivateKey()
+	if err != nil {
+		slog.Error("Failed to read the VAPID private key", "error", err)
+		os.Exit(1)
+	}
+	if key == nil {
+		slog.Warn("VAPID_PRIVATE_KEY_FILE is not set: there are no notifications")
+		return nil
+	}
+	sender, err := push.NewSender(key, "https://"+web.Domain)
+	if err != nil {
+		slog.Error("Failed to configure the notifications", "error", err)
+		os.Exit(1)
+	}
+	return sender
 }
 
 // getDBConnection establishes and returns a database connection.

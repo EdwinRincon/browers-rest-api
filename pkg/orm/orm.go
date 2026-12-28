@@ -79,9 +79,10 @@ func configureConnectionPool(sqlDB *sql.DB) {
 	sqlDB.SetConnMaxLifetime(time.Hour)
 }
 
-// accountModels returns the tables of the accounts, each after the ones it references.
+// accountModels returns the tables of the accounts and of the subscribed browsers, each after
+// the ones it references.
 func accountModels() []any {
-	return []any{&model.Role{}, &model.User{}, &model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{}}
+	return []any{&model.Role{}, &model.User{}, &model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{}, &model.PushSubscription{}}
 }
 
 // leagueModels returns the tables of the league data, each after the ones it references.

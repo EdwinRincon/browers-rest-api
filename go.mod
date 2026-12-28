@@ -3,6 +3,7 @@ module github.com/EdwinRincon/browersfc-api
 go 1.27.5
 
 require (
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/brianvoe/gofakeit/v7 v7.20.5
 	github.com/descope/virtualwebauthn v1.0.5
 	github.com/gin-contrib/cors v1.7.13
