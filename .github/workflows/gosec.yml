@@ -38,10 +38,13 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      # docs/ is gitignored, but the server package imports it
+      - name: Generate Swagger docs
+        run: go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g server/server.go --output docs
+
+      # Its Docker image has its own version of Go, which can be older than the one in go.mod
       - name: Run gosec
-        uses: securego/gosec@3e309094c05c469c5b2b2c6c07a8514f24a639f0 # v2.31.0
-        with:
-          args: '-fmt sarif -out gosec-results.sarif ./...'
+        run: go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -fmt sarif -out gosec-results.sarif ./...
 
       - name: Upload SARIF report
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
