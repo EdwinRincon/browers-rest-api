@@ -536,10 +536,18 @@ go run ./cmd/browersfc -seed
 
 This command populates the database with sample:
 
-- Users and roles
-- Teams and players
-- Seasons and matches
+- Users and roles (fake `@example.com` accounts, which cannot log in through Google)
+- Five teams with full squads, and their players
+- Three seasons of matches, with lineups, player statistics and standings that agree with the results
 - Articles
+
+It needs `GIN_MODE=debug` and a database without league data, and it either creates everything or nothing. Existing roles and users are kept. To start over, delete the local database (**this erases all its data**) and seed again:
+
+```bash
+docker compose -f docker-compose.dev.yml down -v
+docker compose -f docker-compose.dev.yml up -d --wait
+go run ./cmd/browersfc -seed
+```
 
 ## CI/CD
 

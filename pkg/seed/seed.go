@@ -1,9 +1,11 @@
 package seed
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"math/rand/v2"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/EdwinRincon/browersfc-api/config"
@@ -11,17 +13,58 @@ import (
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"github.com/brianvoe/gofakeit/v7"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 )
 
-// randomN returns a random number in [0, n) for fake data.
-func randomN[T int | uint8 | uint16](n T) T {
-	return rand.N(n) // #nosec G404 -- fake data needs no secure randomness
+const (
+	randomSeed        = 42
+	seasonCount       = 3 // The last one is the current season
+	articlesPerSeason = 5
+	batchSize         = 500
+
+	statusScheduled  = "scheduled"
+	statusInProgress = "in_progress"
+	statusCompleted  = "completed"
+	statusPostponed  = "postponed"
+	statusCancelled  = "cancelled"
+)
+
+// The fixture is a double round robin: every pair of teams meets home and away.
+// With five teams, one of them rests in each round.
+const (
+	roundsPerLeg     = 5
+	roundsPerSeason  = 2 * roundsPerLeg
+	liveRound        = 5 // Round being played now in the current season
+	completedMinutes = 90
+)
+
+// ErrAlreadySeeded is returned when the database already holds league data.
+var ErrAlreadySeeded = errors.New("the database already has league data; empty it before seeding")
+
+// squadPositions holds the position of each squad slot: eleven starters, then the substitutes.
+var squadPositions = []string{
+	"por", "lati", "ceni", "cenm", "cend", "latd", "med", "med", "deli", "del", "deld",
+	"por", "med", "del",
 }
 
-// randomChance reports true with the given probability.
-func randomChance(probability float64) bool {
-	return float64(randomN(1000)) < probability*1000
-}
+const (
+	starters     = 11
+	transferSlot = 13 // The player in this slot changes team every season
+)
+
+// substitutions maps the slot of each substitute who plays to the starter who leaves.
+// The substitute goalkeeper stays on the bench.
+var substitutions = map[int]int{12: 7, 13: 9}
+
+// Slots that score and assist. Repeated slots are more likely.
+var (
+	scorerSlots = []int{9, 9, 9, 8, 8, 10, 10, 6, 7, 13, 12, 3}
+	assistSlots = []int{6, 6, 7, 8, 8, 10, 10, 1, 5, 12}
+)
+
+// squads holds the index of the player in [season][team][slot].
+type squads [][][]int
 
 // SeedDatabase populates the database with fake data. It refuses to run outside
 // development, so that fake accounts never reach the production database.
@@ -30,81 +73,94 @@ func SeedDatabase() error {
 		return errors.New("seeding requires GIN_MODE=debug")
 	}
 
-	// Get database connection
 	db, err := orm.GetDBInstance()
 	if err != nil {
 		return fmt.Errorf("failed to get database connection: %w", err)
 	}
 
-	// Initialize gofakeit with a seed for reproducibility
-	_ = gofakeit.Seed(42)
+	return seedAt(db, time.Now().UTC())
+}
 
-	// Create seed data in the correct order to respect dependencies
-	roles, err := seedRoles(db)
-	if err != nil {
-		return fmt.Errorf("failed to seed roles: %w", err)
+// seedAt creates the data as of the given time. It runs in one transaction, so a
+// failure leaves the database as it was.
+func seedAt(db *gorm.DB, now time.Time) error {
+	// The bulk inserts would fill the log with thousands of values
+	quiet := db.Session(&gorm.Session{Logger: db.Logger.LogMode(logger.Error), CreateBatchSize: batchSize})
+
+	return quiet.Transaction(func(tx *gorm.DB) error {
+		if err := requireNoLeagueData(tx); err != nil {
+			return err
+		}
+		return (&seeder{db: tx, fake: gofakeit.New(randomSeed), now: now}).run()
+	})
+}
+
+// requireNoLeagueData allows existing roles and users, which a Google login may have created.
+func requireNoLeagueData(db *gorm.DB) error {
+	for _, table := range []any{&model.Season{}, &model.Team{}, &model.Player{}, &model.Match{}} {
+		var count int64
+		if err := db.Model(table).Count(&count).Error; err != nil {
+			return fmt.Errorf("failed to check existing data: %w", err)
+		}
+		if count > 0 {
+			return ErrAlreadySeeded
+		}
 	}
-
-	users, err := seedUsers(db, roles)
-	if err != nil {
-		return fmt.Errorf("failed to seed users: %w", err)
-	}
-
-	teams, err := seedTeams(db)
-	if err != nil {
-		return fmt.Errorf("failed to seed teams: %w", err)
-	}
-
-	seasons, err := seedSeasons(db)
-	if err != nil {
-		return fmt.Errorf("failed to seed seasons: %w", err)
-	}
-
-	players, err := seedPlayers(db, users)
-	if err != nil {
-		return fmt.Errorf("failed to seed players: %w", err)
-	}
-
-	err = seedPlayerTeams(db, players, teams, seasons)
-	if err != nil {
-		return fmt.Errorf("failed to seed player teams: %w", err)
-	}
-
-	err = seedTeamStats(db, teams, seasons)
-	if err != nil {
-		return fmt.Errorf("failed to seed team stats: %w", err)
-	}
-
-	matches, err := seedMatches(db, teams, seasons, players)
-	if err != nil {
-		return fmt.Errorf("failed to seed matches: %w", err)
-	}
-
-	err = seedLineups(db, players, matches)
-	if err != nil {
-		return fmt.Errorf("failed to seed lineups: %w", err)
-	}
-
-	err = seedArticles(db, seasons)
-	if err != nil {
-		return fmt.Errorf("failed to seed articles: %w", err)
-	}
-
-	err = seedPlayerStats(db, players, matches, seasons)
-	if err != nil {
-		return fmt.Errorf("failed to seed player stats: %w", err)
-	}
-
-	err = updateTeamsNextMatch(db, teams, matches)
-	if err != nil {
-		return fmt.Errorf("failed to update teams with next match: %w", err)
-	}
-
 	return nil
 }
 
-// seedRoles creates 5 roles in the database
-func seedRoles(db *gorm.DB) ([]model.Role, error) {
+type seeder struct {
+	db   *gorm.DB
+	fake *gofakeit.Faker
+	now  time.Time
+
+	roles   map[string]uint64
+	users   []model.User // Users with the player role
+	teams   []model.Team
+	seasons []model.Season
+	players []model.Player
+	squads  squads
+	matches []model.Match
+}
+
+// run creates the data in dependency order.
+func (s *seeder) run() error {
+	steps := []struct {
+		name string
+		seed func() error
+	}{
+		{"roles", s.seedRoles},
+		{"teams", s.seedTeams},
+		{"seasons", s.seedSeasons},
+		{"users", s.seedUsers},
+		{"players", s.seedPlayers},
+		{"player teams", s.seedPlayerTeams},
+		{"matches", s.seedMatches},
+		{"lineups and player stats", s.seedLineupsAndStats},
+		{"player totals", s.updatePlayerTotals},
+		{"team stats", s.seedTeamStats},
+		{"next matches", s.updateNextMatches},
+		{"articles", s.seedArticles},
+	}
+	for _, step := range steps {
+		if err := step.seed(); err != nil {
+			return fmt.Errorf("failed to seed %s: %w", step.name, err)
+		}
+	}
+	return nil
+}
+
+// chance reports true with the given probability.
+func (s *seeder) chance(probability float64) bool {
+	return s.fake.Float64Range(0, 1) < probability
+}
+
+// between returns a random number in [low, high], which must fit in a uint8.
+func (s *seeder) between(low, high int) uint8 {
+	return uint8(s.fake.IntRange(low, high)) // #nosec G115 -- callers pass small constants
+}
+
+func (s *seeder) seedRoles() error {
 	roles := []model.Role{
 		{Name: "admin", Description: "Administrator with full access"},
 		{Name: "coach", Description: "Team coach with management permissions"},
@@ -112,508 +168,483 @@ func seedRoles(db *gorm.DB) ([]model.Role, error) {
 		{Name: "referee", Description: "Match official"},
 		{Name: "fan", Description: "Regular user with limited access"},
 	}
-
-	if err := db.Create(&roles).Error; err != nil {
-		return nil, err
+	if err := s.db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "name"}},
+		DoNothing: true,
+	}).Create(&roles).Error; err != nil {
+		return err
 	}
 
-	return roles, nil
-}
-
-// seedUsers creates 5 users in the database
-func seedUsers(db *gorm.DB, roles []model.Role) ([]model.User, error) {
-	users := make([]model.User, 5)
-
-	for i := range users {
-		birthdate := gofakeit.Date()
-
-		users[i] = model.User{
-			ID:         gofakeit.UUID(),
-			Name:       gofakeit.FirstName(),
-			LastName:   gofakeit.LastName(),
-			Username:   gofakeit.Email(),
-			Birthdate:  &birthdate,
-			ImgProfile: gofakeit.URL(),
-			ImgBanner:  gofakeit.URL(),
-			RoleID:     roles[i].ID,
-		}
+	// Read them back, because existing roles keep their ID
+	var stored []model.Role
+	if err := s.db.Find(&stored).Error; err != nil {
+		return err
 	}
-
-	if err := db.Create(&users).Error; err != nil {
-		return nil, err
+	s.roles = make(map[string]uint64, len(stored))
+	for _, role := range stored {
+		s.roles[role.Name] = role.ID
 	}
-
-	return users, nil
-}
-
-// seedTeams creates 5 teams in the database
-func seedTeams(db *gorm.DB) ([]model.Team, error) {
-	teams := make([]model.Team, 5)
-
-	teamColors := []string{"#FF0000", "#0000FF", "#00FF00", "#FFFF00", "#FF00FF"}
-	teamSecondColors := []string{"#FFFFFF", "#000000", "#CCCCCC", "#333333", "#666666"}
-
-	for i := range teams {
-		teams[i] = model.Team{
-			FullName:       gofakeit.Company(),
-			ShortName:      gofakeit.LetterN(3),
-			PrimaryColor:   teamColors[i],
-			SecondaryColor: teamSecondColors[i],
-			Shield:         gofakeit.URL(),
-			// NextMatchID will be set after matches are created
-		}
-	}
-
-	if err := db.Create(&teams).Error; err != nil {
-		return nil, err
-	}
-
-	return teams, nil
-}
-
-// seedSeasons creates 5 seasons in the database
-func seedSeasons(db *gorm.DB) ([]model.Season, error) {
-	seasons := make([]model.Season, 5)
-
-	currentYear := time.Now().Year()
-
-	for i := range seasons {
-		year := currentYear - 4 + i
-		startDate := time.Date(year, 8, 1, 0, 0, 0, 0, time.UTC)
-		endDate := time.Date(year+1, 5, 31, 0, 0, 0, 0, time.UTC)
-
-		seasons[i] = model.Season{
-			Year:      uint16(year), // #nosec G115 -- a calendar year
-			StartDate: startDate,
-			EndDate:   endDate,
-			IsCurrent: i == 4, // The latest season is current
-		}
-	}
-
-	if err := db.Create(&seasons).Error; err != nil {
-		return nil, err
-	}
-
-	return seasons, nil
-}
-
-// seedPlayers creates 15 players in the database
-func seedPlayers(db *gorm.DB, users []model.User) ([]model.Player, error) {
-	players := make([]model.Player, 15)
-	positions := []string{"por", "ceni", "cenm", "cend", "lati", "med", "latd", "del", "deli", "deld"}
-	feet := []string{"L", "R"}
-
-	for i := range players {
-		// Assign a user to each player (optional relationship)
-		var userID *string
-		if i < len(users) {
-			userID = &users[i].ID
-		}
-
-		summary := gofakeit.Paragraph(3, 5, 10, " ")
-		if len(summary) > 1000 {
-			summary = summary[:1000]
-		}
-		players[i] = model.Player{
-			NickName:         gofakeit.Username(),
-			Height:           160 + randomN[uint16](40), // Height between 160-200 cm
-			Country:          gofakeit.CountryAbr(),
-			SecondaryCountry: gofakeit.CountryAbr(),
-			Foot:             feet[randomN(len(feet))],
-			Age:              18 + randomN[uint8](20),
-			SquadNumber:      1 + randomN[uint8](99),
-			Rating:           50 + randomN[uint8](51),
-			Matches:          randomN[uint16](100),
-			YCards:           randomN[uint8](10),
-			RCards:           randomN[uint8](3),
-			Goals:            randomN[uint16](50),
-			Assists:          randomN[uint16](30),
-			Saves:            randomN[uint16](100),
-			Position:         positions[i%len(positions)],
-			Injured:          randomChance(0.2), // 20% chance of being injured
-			CareerSummary:    summary,
-			MVPCount:         randomN[uint8](10),
-			UserID:           userID,
-		}
-	}
-
-	if err := db.Create(&players).Error; err != nil {
-		return nil, err
-	}
-
-	return players, nil
-}
-
-// seedPlayerTeams creates player-team associations
-func seedPlayerTeams(db *gorm.DB, players []model.Player, teams []model.Team, seasons []model.Season) error {
-	for i := 0; i < 15; i++ {
-		playerIndex := i % len(players)
-		teamIndex := i % len(teams)
-		seasonIndex := i % len(seasons)
-
-		player := players[playerIndex]
-		team := teams[teamIndex]
-		season := seasons[seasonIndex]
-
-		playerTeam := model.PlayerTeam{
-			PlayerID:  player.ID,
-			TeamID:    team.ID,
-			SeasonID:  season.ID,
-			StartDate: time.Now(),
-			EndDate:   nil, // Explicitly set EndDate to NULL
-		}
-
-		if err := db.Create(&playerTeam).Error; err != nil {
-			return fmt.Errorf("failed to create player_team for player %d, team %d, season %d: %w",
-				player.ID, team.ID, season.ID, err)
-		}
-	}
-
 	return nil
 }
 
-// seedTeamStats creates team statistics for each team in each season
-func seedTeamStats(db *gorm.DB, teams []model.Team, seasons []model.Season) error {
-	teamStats := make([]model.TeamStat, 0)
+func (s *seeder) seedTeams() error {
+	s.teams = []model.Team{
+		{FullName: "Browers FC", ShortName: "BRO", PrimaryColor: "#C8102E", SecondaryColor: "#FFFFFF"},
+		{FullName: "Atlético Ribera", ShortName: "RIB", PrimaryColor: "#0033A0", SecondaryColor: "#FFD100"},
+		{FullName: "Deportivo Norte", ShortName: "NOR", PrimaryColor: "#00843D", SecondaryColor: "#FFFFFF"},
+		{FullName: "Unión Costera", ShortName: "COS", PrimaryColor: "#FFB81C", SecondaryColor: "#000000"},
+		{FullName: "Real Montaña", ShortName: "MON", PrimaryColor: "#582C83", SecondaryColor: "#CCCCCC"},
+	}
+	for i := range s.teams {
+		s.teams[i].Shield = imageURL("shields", strings.ToLower(s.teams[i].ShortName))
+	}
+	return s.db.Create(&s.teams).Error
+}
 
-	for _, team := range teams {
-		for _, season := range seasons {
-			// Generate random stats for each team in each season
-			wins := randomN[uint16](15)
-			draws := randomN[uint16](10)
-			losses := randomN[uint16](15)
-			goalsFor := randomN[uint16](60)
-			goalsAgainst := randomN[uint16](40)
+// seedSeasons creates seasons from July to June, so that one always contains today.
+func (s *seeder) seedSeasons() error {
+	currentYear := s.now.Year()
+	if s.now.Month() < time.July {
+		currentYear--
+	}
 
-			teamStats = append(teamStats, model.TeamStat{
-				TeamID:       team.ID,
-				SeasonID:     season.ID,
-				Wins:         wins,
-				Draws:        draws,
-				Losses:       losses,
-				GoalsFor:     goalsFor,
-				GoalsAgainst: goalsAgainst,
-				Points:       int16(wins*3 + draws), // #nosec G115 -- at most 51
-				Rank:         1 + randomN[uint16](10),
+	s.seasons = make([]model.Season, seasonCount)
+	for i := range s.seasons {
+		year := currentYear - (seasonCount - 1) + i
+		s.seasons[i] = model.Season{
+			Year:      uint16(year), // #nosec G115 -- a calendar year
+			StartDate: time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC),
+			EndDate:   time.Date(year+1, time.June, 30, 23, 59, 59, 0, time.UTC),
+			IsCurrent: i == seasonCount-1,
+		}
+	}
+	return s.db.Create(&s.seasons).Error
+}
+
+func (s *seeder) seedUsers() error {
+	roleNames := []string{"admin", "coach", "referee", "fan", "player", "player", "player", "player", "player"}
+
+	users := make([]model.User, len(roleNames))
+	for i, role := range roleNames {
+		// Between 18 and 35 years old
+		birthdate := s.now.AddDate(-s.fake.IntRange(18, 35), 0, -s.fake.IntRange(0, 364)).Truncate(24 * time.Hour)
+		username := fmt.Sprintf("%s%d", role, i+1)
+		users[i] = model.User{
+			ID:         s.fake.UUID(),
+			Name:       s.fake.FirstName(),
+			LastName:   s.fake.LastName(),
+			Username:   username + "@example.com", // Reserved domain: never a real mailbox
+			Birthdate:  &birthdate,
+			ImgProfile: imageURL("profiles", username),
+			ImgBanner:  imageURL("banners", username),
+			RoleID:     s.roles[role],
+		}
+	}
+	if err := s.db.Create(&users).Error; err != nil {
+		return err
+	}
+
+	for _, user := range users {
+		if user.RoleID == s.roles["player"] {
+			s.users = append(s.users, user)
+		}
+	}
+	return nil
+}
+
+// seedPlayers creates a full squad per team. Career totals are set later, from the stats.
+func (s *seeder) seedPlayers() error {
+	feet := []string{"L", "R", "R"}
+
+	s.players = make([]model.Player, 0, len(s.teams)*len(squadPositions))
+	for range s.teams {
+		for slot, position := range squadPositions {
+			player := model.Player{
+				NickName:      truncate(s.fake.Username(), 20),
+				Height:        uint16(s.between(165, 200)),
+				Country:       s.fake.CountryAbr(),
+				Foot:          feet[s.fake.IntRange(0, len(feet)-1)],
+				Age:           s.between(18, 35),
+				SquadNumber:   uint8(slot + 1), // #nosec G115 -- at most len(squadPositions)
+				Rating:        s.between(60, 95),
+				Position:      position,
+				Injured:       s.chance(0.1),
+				CareerSummary: truncate(s.fake.Paragraph(1), 1000),
+			}
+			if s.chance(0.3) {
+				player.SecondaryCountry = s.fake.CountryAbr()
+			}
+			// The first players of the first team have an account
+			if i := len(s.players); i < len(s.users) {
+				player.UserID = &s.users[i].ID
+				player.Age = ageAt(*s.users[i].Birthdate, s.now)
+			}
+			s.players = append(s.players, player)
+		}
+	}
+	return s.db.Create(&s.players).Error
+}
+
+// seedPlayerTeams assigns every player to one team per season.
+func (s *seeder) seedPlayerTeams() error {
+	var playerTeams []model.PlayerTeam
+
+	s.squads = make(squads, len(s.seasons))
+	for seasonIndex, season := range s.seasons {
+		s.squads[seasonIndex] = make([][]int, len(s.teams))
+		for teamIndex, team := range s.teams {
+			squad := make([]int, len(squadPositions))
+			for slot := range squad {
+				owner := teamIndex
+				if slot == transferSlot {
+					owner = (teamIndex + len(s.seasons) - 1 - seasonIndex) % len(s.teams)
+				}
+				squad[slot] = owner*len(squadPositions) + slot
+
+				playerTeam := model.PlayerTeam{
+					PlayerID:  s.players[squad[slot]].ID,
+					TeamID:    team.ID,
+					SeasonID:  season.ID,
+					StartDate: season.StartDate,
+				}
+				if !season.IsCurrent {
+					endDate := season.EndDate
+					playerTeam.EndDate = &endDate
+				}
+				playerTeams = append(playerTeams, playerTeam)
+			}
+			s.squads[seasonIndex][teamIndex] = squad
+		}
+	}
+	return s.db.Create(&playerTeams).Error
+}
+
+// fixture returns the home and away team indexes of a match. Each round has two.
+func fixture(round, game int) (home, away int) {
+	resting := round % roundsPerLeg
+	home, away = (resting+1)%roundsPerLeg, (resting+4)%roundsPerLeg
+	if game == 1 {
+		home, away = (resting+3)%roundsPerLeg, (resting+2)%roundsPerLeg
+	}
+	if round >= roundsPerLeg {
+		home, away = away, home
+	}
+	return home, away
+}
+
+func (s *seeder) seedMatches() error {
+	locations := []string{"Browers Arena", "Estadio Ribera", "Campo Norte", "Estadio Costero", "La Montaña"}
+
+	for _, season := range s.seasons {
+		for round := range roundsPerSeason {
+			for game := range 2 {
+				home, away := fixture(round, game)
+				match := model.Match{
+					Status:     matchStatus(season, round, game),
+					Kickoff:    s.kickoff(season, round),
+					Location:   locations[home],
+					HomeTeamID: s.teams[home].ID,
+					AwayTeamID: s.teams[away].ID,
+					SeasonID:   season.ID,
+				}
+				if match.Status == statusCompleted {
+					match.HomeGoals = s.between(0, 4)
+					match.AwayGoals = s.between(0, 3)
+				}
+				s.matches = append(s.matches, match)
+			}
+		}
+	}
+	return s.db.Create(&s.matches).Error
+}
+
+// matchStatus covers every status in the current season. Past seasons are complete.
+func matchStatus(season model.Season, round, game int) string {
+	switch {
+	case !season.IsCurrent:
+		return statusCompleted
+	case round > liveRound:
+		return statusScheduled
+	case round == liveRound && game == 0:
+		return statusInProgress
+	case round == liveRound:
+		return statusCancelled
+	case round == liveRound-1 && game == 1:
+		return statusPostponed
+	default:
+		return statusCompleted
+	}
+}
+
+// kickoff spreads the rounds over the season. In the current one, the rounds before
+// the live one are always in the past and the rounds after it in the future.
+func (s *seeder) kickoff(season model.Season, round int) time.Time {
+	from, to := season.StartDate, season.EndDate
+	step, steps := round+1, roundsPerSeason+1
+
+	if season.IsCurrent {
+		switch {
+		case round == liveRound:
+			live := s.now.Add(-45 * time.Minute).Truncate(time.Minute)
+			if live.Before(from) {
+				return from
+			}
+			return live
+		case round < liveRound:
+			to, steps = s.now, liveRound+1
+		default:
+			from, step, steps = s.now, round-liveRound, roundsPerSeason-liveRound
+		}
+	}
+
+	exact := from.Add(to.Sub(from) / time.Duration(steps) * time.Duration(step))
+	evening := time.Date(exact.Year(), exact.Month(), exact.Day(), 18, 0, 0, 0, time.UTC)
+	if evening.After(from) && evening.Before(to) {
+		return evening
+	}
+	return exact.Truncate(time.Second)
+}
+
+// seedLineupsAndStats creates the lineups of the matches that started and the player
+// stats of the completed ones. Player goals always add up to the score.
+func (s *seeder) seedLineupsAndStats() error {
+	var lineups []model.Lineup
+	var stats []model.PlayerStat
+
+	for _, match := range s.matches {
+		if match.Status != statusCompleted && match.Status != statusInProgress {
+			continue
+		}
+
+		sides := []struct {
+			teamID uint64
+			goals  uint8
+		}{{match.HomeTeamID, match.HomeGoals}, {match.AwayTeamID, match.AwayGoals}}
+
+		firstStat := len(stats)
+		for _, side := range sides {
+			squad := s.squad(match.SeasonID, side.teamID)
+			for slot, playerIndex := range squad {
+				lineups = append(lineups, model.Lineup{
+					Position: squadPositions[slot],
+					PlayerID: s.players[playerIndex].ID,
+					MatchID:  match.ID,
+					Starting: slot < starters,
+				})
+			}
+			if match.Status == statusCompleted {
+				stats = append(stats, s.teamPerformance(match, side.teamID, side.goals, squad)...)
+			}
+		}
+
+		if match.Status == statusCompleted {
+			mvp := firstStat
+			for j := firstStat; j < len(stats); j++ {
+				if stats[j].Rating > stats[mvp].Rating {
+					mvp = j
+				}
+			}
+			stats[mvp].IsMVP = true
+		}
+	}
+
+	if err := s.db.Create(&lineups).Error; err != nil {
+		return err
+	}
+	if err := s.db.Create(&stats).Error; err != nil {
+		return err
+	}
+	return s.db.Exec(`UPDATE matches SET mvp_player_id = ps.player_id
+		FROM player_stats ps WHERE ps.match_id = matches.id AND ps.is_mvp`).Error
+}
+
+// squad returns the player indexes of a team in a season.
+func (s *seeder) squad(seasonID, teamID uint64) []int {
+	season := slices.IndexFunc(s.seasons, func(v model.Season) bool { return v.ID == seasonID })
+	team := slices.IndexFunc(s.teams, func(v model.Team) bool { return v.ID == teamID })
+	return s.squads[season][team]
+}
+
+// teamPerformance creates the stats of the players of one team who took part in a match.
+func (s *seeder) teamPerformance(match model.Match, teamID uint64, goals uint8, squad []int) []model.PlayerStat {
+	bySlot := make([]model.PlayerStat, len(squad))
+	for slot, playerIndex := range squad {
+		stat := model.PlayerStat{
+			PlayerID:   s.players[playerIndex].ID,
+			MatchID:    match.ID,
+			SeasonID:   match.SeasonID,
+			TeamID:     &teamID,
+			Position:   squadPositions[slot],
+			IsStarting: slot < starters,
+		}
+		if slot < starters {
+			stat.MinutesPlayed = completedMinutes
+		}
+		if s.chance(0.12) {
+			stat.YellowCards = 1
+		}
+		bySlot[slot] = stat
+	}
+	bySlot[0].Saves = s.between(0, 6)
+
+	for in, out := range substitutions {
+		// Derived from the match, because the iteration order of a map is random
+		minute := uint8(55 + (match.ID*7+uint64(in)*11)%30) // #nosec G115 -- at most 84
+		bySlot[out].MinutesPlayed = minute
+		bySlot[in].MinutesPlayed = completedMinutes - minute
+	}
+
+	// A central defender is sent off now and then
+	if s.chance(0.05) {
+		bySlot[2].RedCards, bySlot[2].YellowCards = 1, 0
+		bySlot[2].MinutesPlayed = s.between(30, 89)
+	}
+
+	for range goals {
+		scorer := scorerSlots[s.fake.IntRange(0, len(scorerSlots)-1)]
+		bySlot[scorer].Goals++
+		assistant := assistSlots[s.fake.IntRange(0, len(assistSlots)-1)]
+		if assistant != scorer && s.chance(0.8) {
+			bySlot[assistant].Assists++
+		}
+	}
+
+	played := bySlot[:0]
+	for _, stat := range bySlot {
+		if stat.MinutesPlayed == 0 {
+			continue
+		}
+		rating := s.between(50, 70) + stat.Goals*8 + stat.Assists*5 + stat.Saves*3
+		if stat.RedCards > 0 {
+			rating -= 20
+		}
+		stat.Rating = min(rating, 100)
+		played = append(played, stat)
+	}
+	return played
+}
+
+// updatePlayerTotals sets the career totals of the players from their match stats.
+func (s *seeder) updatePlayerTotals() error {
+	return s.db.Exec(`UPDATE players SET
+			matches = t.matches, goals = t.goals, assists = t.assists, saves = t.saves,
+			y_cards = t.y_cards, r_cards = t.r_cards, mvp_count = t.mvp_count
+		FROM (
+			SELECT player_id, COUNT(*) AS matches, SUM(goals) AS goals, SUM(assists) AS assists,
+				SUM(saves) AS saves, SUM(yellow_cards) AS y_cards, SUM(red_cards) AS r_cards,
+				COUNT(*) FILTER (WHERE is_mvp) AS mvp_count
+			FROM player_stats GROUP BY player_id
+		) t
+		WHERE t.player_id = players.id`).Error
+}
+
+// seedTeamStats creates the standings of each season from its completed matches.
+func (s *seeder) seedTeamStats() error {
+	var teamStats []model.TeamStat
+
+	for _, season := range s.seasons {
+		table := make([]model.TeamStat, len(s.teams))
+		rows := make(map[uint64]*model.TeamStat, len(s.teams))
+		for i, team := range s.teams {
+			table[i] = model.TeamStat{TeamID: team.ID, SeasonID: season.ID}
+			rows[team.ID] = &table[i]
+		}
+
+		for _, match := range s.matches {
+			if match.SeasonID != season.ID || match.Status != statusCompleted {
+				continue
+			}
+			addResult(rows[match.HomeTeamID], match.HomeGoals, match.AwayGoals)
+			addResult(rows[match.AwayTeamID], match.AwayGoals, match.HomeGoals)
+		}
+
+		slices.SortStableFunc(table, func(a, b model.TeamStat) int {
+			return cmp.Or(
+				cmp.Compare(b.Points, a.Points),
+				cmp.Compare(int(b.GoalsFor)-int(b.GoalsAgainst), int(a.GoalsFor)-int(a.GoalsAgainst)),
+				cmp.Compare(b.GoalsFor, a.GoalsFor),
+			)
+		})
+		for i := range table {
+			table[i].Rank = uint16(i + 1) // #nosec G115 -- at most the number of teams
+		}
+		teamStats = append(teamStats, table...)
+	}
+	return s.db.Create(&teamStats).Error
+}
+
+func addResult(row *model.TeamStat, scored, conceded uint8) {
+	row.GoalsFor += uint16(scored)
+	row.GoalsAgainst += uint16(conceded)
+	switch {
+	case scored > conceded:
+		row.Wins++
+		row.Points += 3
+	case scored == conceded:
+		row.Draws++
+		row.Points++
+	default:
+		row.Losses++
+	}
+}
+
+// updateNextMatches points every team at its earliest scheduled match.
+func (s *seeder) updateNextMatches() error {
+	return s.db.Exec(`UPDATE teams SET next_match_id = (
+			SELECT m.id FROM matches m
+			WHERE teams.id IN (m.home_team_id, m.away_team_id) AND m.status = ? AND m.kickoff >= ?
+			ORDER BY m.kickoff, m.id LIMIT 1
+		)`, statusScheduled, s.now).Error
+}
+
+// seedArticles writes a report on the last completed matches of each season.
+func (s *seeder) seedArticles() error {
+	names := make(map[uint64]string, len(s.teams))
+	for _, team := range s.teams {
+		names[team.ID] = team.FullName
+	}
+
+	var articles []model.Article
+	for _, season := range s.seasons {
+		var completed []model.Match
+		for _, match := range s.matches {
+			if match.SeasonID == season.ID && match.Status == statusCompleted {
+				completed = append(completed, match)
+			}
+		}
+		for _, match := range completed[max(0, len(completed)-articlesPerSeason):] {
+			title := fmt.Sprintf("%s %d-%d %s (%d/%02d)", names[match.HomeTeamID], match.HomeGoals,
+				match.AwayGoals, names[match.AwayTeamID], season.Year, (season.Year+1)%100)
+			articles = append(articles, model.Article{
+				Title:     title,
+				Content:   s.fake.Paragraph(3),
+				ImgBanner: imageURL("articles", fmt.Sprintf("match-%d", match.ID)),
+				Date:      match.Kickoff,
+				SeasonID:  season.ID,
 			})
 		}
 	}
-
-	if err := db.Create(&teamStats).Error; err != nil {
-		return err
-	}
-
-	return nil
+	return s.db.Create(&articles).Error
 }
 
-// seedMatches creates 5 matches in the database
-func seedMatches(db *gorm.DB, teams []model.Team, seasons []model.Season, players []model.Player) ([]model.Match, error) {
-	matches := make([]model.Match, 5)
-	statuses := []string{"scheduled", "in_progress", "completed", "postponed", "cancelled"}
-	locations := []string{"Home Stadium", "Away Field", "Central Arena", "Main Stadium", "City Field"}
-
-	currentSeason := seasons[len(seasons)-1]
-
-	for i := range matches {
-		// Make sure home and away teams are different
-		homeTeamIndex := i % len(teams)
-		awayTeamIndex := (i + 1) % len(teams)
-
-		// Random date within the current season
-		matchDate := gofakeit.DateRange(currentSeason.StartDate, currentSeason.EndDate)
-
-		// Random kickoff time (HH:MM)
-		hour := randomN(12) + 10  // Between 10:00 and 21:00
-		minute := randomN(4) * 15 // 00, 15, 30, or 45
-
-		// Combine into full kickoff datetime
-		kickoff := time.Date(
-			matchDate.Year(),
-			matchDate.Month(),
-			matchDate.Day(),
-			hour,
-			minute,
-			0, 0,
-			time.UTC,
-		)
-
-		// For completed matches, set goals
-		var homeGoals, awayGoals uint8
-		if statuses[i%len(statuses)] == "completed" {
-			homeGoals = randomN[uint8](5)
-			awayGoals = randomN[uint8](5)
-		}
-
-		// Set MVP for completed matches
-		var mvpPlayerID *uint64
-		if statuses[i%len(statuses)] == "completed" {
-			playerID := players[randomN(len(players))].ID
-			mvpPlayerID = &playerID
-		}
-
-		matches[i] = model.Match{
-			Status:      statuses[i%len(statuses)],
-			Kickoff:     kickoff,
-			Location:    locations[i%len(locations)],
-			HomeGoals:   homeGoals,
-			AwayGoals:   awayGoals,
-			HomeTeamID:  teams[homeTeamIndex].ID,
-			AwayTeamID:  teams[awayTeamIndex].ID,
-			SeasonID:    currentSeason.ID,
-			MVPPlayerID: mvpPlayerID,
-		}
-	}
-
-	if err := db.Create(&matches).Error; err != nil {
-		return nil, err
-	}
-
-	return matches, nil
+// imageURL returns a placeholder on a reserved domain.
+func imageURL(folder, name string) string {
+	return fmt.Sprintf("https://example.com/%s/%s.png", folder, name)
 }
 
-// seedLineups creates lineups for matches
-func seedLineups(db *gorm.DB, players []model.Player, matches []model.Match) error {
-	lineups := make([]model.Lineup, 0)
-	positions := []string{"por", "ceni", "cenm", "cend", "lati", "med", "latd", "del", "deli", "deld"}
-
-	// Create 14 lineups
-	for i := 0; i < 14; i++ {
-		matchIndex := i % len(matches)
-		playerIndex := i % len(players)
-
-		lineups = append(lineups, model.Lineup{
-			Position: positions[i%len(positions)],
-			PlayerID: players[playerIndex].ID,
-			MatchID:  matches[matchIndex].ID,
-			Starting: randomChance(0.7), // 70% chance of being a starting player
-		})
+// ageAt returns the full years between a birthdate and a later time.
+func ageAt(birthdate, at time.Time) uint8 {
+	age := at.Year() - birthdate.Year()
+	if birthdate.AddDate(age, 0, 0).After(at) {
+		age--
 	}
-
-	if err := db.Create(&lineups).Error; err != nil {
-		return err
-	}
-
-	return nil
+	return uint8(age) // #nosec G115 -- seeded users are at most 36
 }
 
-// seedArticles creates 5 articles in the database
-func seedArticles(db *gorm.DB, seasons []model.Season) error {
-	articles := make([]model.Article, 5)
-
-	for i := range articles {
-		seasonIndex := i % len(seasons)
-
-		articles[i] = model.Article{
-			Title:     gofakeit.Sentence(5),
-			Content:   gofakeit.Paragraph(5, 10, 15, " "),
-			ImgBanner: gofakeit.URL(),
-			Date:      gofakeit.DateRange(seasons[seasonIndex].StartDate, seasons[seasonIndex].EndDate),
-			SeasonID:  seasons[seasonIndex].ID,
-		}
+// truncate cuts a text to a number of bytes without splitting a character.
+func truncate(text string, limit int) string {
+	if len(text) <= limit {
+		return text
 	}
-
-	if err := db.Create(&articles).Error; err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// getCompletedMatches filters for completed matches or returns the first match if none are completed
-func getCompletedMatches(matches []model.Match) []model.Match {
-	completedMatches := make([]model.Match, 0)
-
-	for _, match := range matches {
-		if match.Status == "completed" {
-			completedMatches = append(completedMatches, match)
-		}
-	}
-
-	if len(completedMatches) == 0 && len(matches) > 0 {
-		// If no completed matches, use the first match for demonstration purposes
-		completedMatches = append(completedMatches, matches[0])
-	}
-
-	return completedMatches
-}
-
-// getShuffledPlayers returns a randomly shuffled copy of the players slice
-func getShuffledPlayers(players []model.Player) []model.Player {
-	shuffledPlayers := make([]model.Player, len(players))
-	copy(shuffledPlayers, players)
-
-	rand.Shuffle(len(shuffledPlayers), func(i, j int) {
-		shuffledPlayers[i], shuffledPlayers[j] = shuffledPlayers[j], shuffledPlayers[i]
-	})
-
-	return shuffledPlayers
-}
-
-// generatePlayerStat creates a player stat with random but realistic values
-func generatePlayerStat(player model.Player, match model.Match, seasonID uint64, isMVP bool) model.PlayerStat {
-	positions := []string{"por", "ceni", "cenm", "cend", "lati", "med", "latd", "del", "deli", "deld"}
-
-	// Generate random stats
-	goals := randomN[uint8](3)   // 0-2 goals
-	assists := randomN[uint8](3) // 0-2 assists
-	saves := uint8(0)            // Default 0
-
-	// Adjust stats based on position
-	if player.Position == "por" { // If goalkeeper
-		saves = randomN[uint8](6) // 0-5 saves
-		goals = 0                 // No goals for goalkeepers typically
-		assists = 0               // No assists for goalkeepers typically
-	}
-
-	// Handle cards
-	yellowCards := uint8(0)
-	if randomChance(0.2) { // 20% chance of yellow card
-		yellowCards = 1
-	}
-
-	redCards := uint8(0)
-	if randomChance(0.05) { // 5% chance of red card
-		redCards = 1
-		yellowCards = 0 // If red card, no yellow (direct red)
-	}
-
-	// Calculate rating
-	rating := 50 + randomN[uint8](51) // 50-100 rating
-
-	// Players with goals/assists/saves tend to have higher ratings
-	if goals > 0 || assists > 0 || saves > 3 {
-		rating = 75 + randomN[uint8](26) // 75-100 rating
-	}
-
-	// MVP should have high rating
-	if isMVP {
-		rating = 85 + randomN[uint8](16) // 85-100 rating
-	}
-
-	// Determine if starting and minutes played
-	starting := randomChance(0.8) // 80% chance of starting
-
-	var minutesPlayed uint8
-	if starting {
-		// Starters typically play between 60-90 minutes
-		minutesPlayed = 60 + randomN[uint8](31)
-
-		// If red card, likely played fewer minutes
-		if redCards > 0 {
-			minutesPlayed = 1 + randomN[uint8](70) // 1-70 minutes
-		}
-	} else {
-		// Substitutes typically play between 1-30 minutes
-		minutesPlayed = 1 + randomN[uint8](30)
-	}
-
-	// Randomly decide if we want to set a TeamID (for demonstration of the feature)
-	var teamID *uint64
-	if randomChance(0.5) { // 50% chance of setting team ID
-		// Randomly assign either home or away team
-		if randomChance(0.5) {
-			teamID = &match.HomeTeamID
-		} else {
-			teamID = &match.AwayTeamID
-		}
-	}
-
-	return model.PlayerStat{
-		PlayerID:      player.ID,
-		MatchID:       match.ID,
-		SeasonID:      seasonID,
-		TeamID:        teamID, // Added TeamID field
-		Goals:         goals,
-		Assists:       assists,
-		Saves:         saves,
-		YellowCards:   yellowCards,
-		RedCards:      redCards,
-		Rating:        rating,
-		IsStarting:    starting,
-		MinutesPlayed: minutesPlayed,
-		IsMVP:         isMVP,
-		Position:      positions[randomN(len(positions))], // Random position
-	}
-}
-
-// updateTeamsNextMatch updates each team with a reference to an upcoming match
-func updateTeamsNextMatch(db *gorm.DB, teams []model.Team, matches []model.Match) error {
-	// Find matches that are scheduled
-	scheduledMatches := make([]model.Match, 0)
-	for _, match := range matches {
-		if match.Status == "scheduled" {
-			scheduledMatches = append(scheduledMatches, match)
-		}
-	}
-
-	// If no scheduled matches, use any match
-	if len(scheduledMatches) == 0 {
-		scheduledMatches = matches
-	}
-
-	// For each team, assign a NextMatchID
-	for i, team := range teams {
-		// Pick a match for this team (could be home or away)
-		matchIndex := i % len(scheduledMatches)
-		match := scheduledMatches[matchIndex]
-
-		// Set NextMatchID
-		matchID := match.ID
-
-		// Update the team in the database
-		if err := db.Model(&model.Team{}).Where("id = ?", team.ID).Update("next_match_id", matchID).Error; err != nil {
-			return fmt.Errorf("failed to update NextMatchID for team %d: %w", team.ID, err)
-		}
-	}
-
-	return nil
-}
-
-// seedPlayerStats creates player statistics for matches
-func seedPlayerStats(db *gorm.DB, players []model.Player, matches []model.Match, seasons []model.Season) error {
-	// Get completed matches
-	completedMatches := getCompletedMatches(matches)
-	if len(completedMatches) == 0 {
-		return nil // No matches to generate stats for
-	}
-
-	playerStats := make([]model.PlayerStat, 0)
-
-	// For each completed match, create stats for some players
-	for _, match := range completedMatches {
-		// Get shuffled players
-		shuffledPlayers := getShuffledPlayers(players)
-
-		// Find the season for this match
-		var seasonID uint64
-		for _, season := range seasons {
-			if season.ID == match.SeasonID {
-				seasonID = season.ID
-				break
-			}
-		}
-
-		// Create stats for the selected players
-		numPlayersToGenerate := min(15, len(shuffledPlayers))
-		for i := 0; i < numPlayersToGenerate; i++ {
-			player := shuffledPlayers[i]
-
-			// Determine if player was MVP
-			isMVP := false
-			if match.MVPPlayerID != nil && *match.MVPPlayerID == player.ID {
-				isMVP = true
-			}
-
-			// Generate the player stat
-			playerStat := generatePlayerStat(player, match, seasonID, isMVP)
-			playerStats = append(playerStats, playerStat)
-		}
-	}
-
-	// Save all player stats to the database
-	if err := db.Create(&playerStats).Error; err != nil {
-		return fmt.Errorf("failed to create player stats: %w", err)
-	}
-
-	return nil
+	return strings.ToValidUTF8(text[:limit], "")
 }
