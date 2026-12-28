@@ -17,7 +17,6 @@ type MatchRepository interface {
 	CreateMatch(ctx context.Context, match *Match) error
 	GetMatchByID(ctx context.Context, id uint64) (*Match, error)
 	GetPaginatedMatches(ctx context.Context, filter MatchFilter, sort string, order string, page int, pageSize int) ([]Match, int64, error)
-	GetNextMatchByTeamID(ctx context.Context, teamID uint64) (*Match, error)
 	// UpdateMatch does not change the MVP, which SaveMatchPlayers sets.
 	UpdateMatch(ctx context.Context, id uint64, match *Match) error
 	DeleteMatch(ctx context.Context, id uint64) error

@@ -4,6 +4,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/handler"
 	"github.com/EdwinRincon/browersfc-api/api/middleware"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
 )
@@ -16,13 +17,12 @@ func InitializeUserRoutes(r *gin.Engine, userHandler *handler.UserHandler, authS
 		users.Use(middleware.JwtAuthMiddleware(authService))
 		{
 			users.GET("/me", userHandler.GetCurrentUser)
-			users.GET("", middleware.RBACMiddleware(constants.RoleAdmin), userHandler.GetPaginatedUsers)
-			users.GET("/:username", middleware.RBACMiddleware(constants.RoleAdmin), userHandler.GetUserByUsername)
+			users.GET("", middleware.RBACMiddleware(domain.RoleAdmin), userHandler.GetPaginatedUsers)
 		}
 
 		// Admin routes
 		adminUsers := api.Group("/admin/users")
-		adminUsers.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin), middleware.RecentLoginMiddleware())
+		adminUsers.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(domain.RoleAdmin), middleware.RecentLoginMiddleware())
 		{
 			adminUsers.POST("", userHandler.CreateUser)
 			adminUsers.PUT("/:id", userHandler.UpdateUser)

@@ -4,6 +4,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/handler"
 	"github.com/EdwinRincon/browersfc-api/api/middleware"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
 )
@@ -33,5 +34,5 @@ func InitializeAuthRoutes(r *gin.Engine, authHandler *handler.AuthHandler, authS
 	}
 
 	api.POST("/admin/users/:id/invitation",
-		authRequired, middleware.RBACMiddleware(constants.RoleAdmin), recentLogin, authHandler.CreateInvitation)
+		authRequired, middleware.RBACMiddleware(domain.RoleAdmin), recentLogin, authHandler.CreateInvitation)
 }

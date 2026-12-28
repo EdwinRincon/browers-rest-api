@@ -113,37 +113,6 @@ func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 	h.writePublicPlayer(ctx, c, player)
 }
 
-// GetPlayerByNickName godoc
-// @Summary      Get a player by nickname
-// @Description  Retrieves a player by their nickname
-// @Tags         players
-// @ID           getPlayerByNickName
-// @Param        nickname  path      string  true  "Nickname"
-// @Success      200       {object}  dto.PublicPlayerResponse "Player retrieved successfully"
-// @Failure      400       {object}  helper.AppError "Invalid input"
-// @Failure      404       {object}  helper.AppError "Player not found"
-// @Failure      500       {object}  helper.AppError "Internal server error"
-// @Router       /players/nickname/{nickname} [get]
-func (h *PlayerHandler) GetPlayerByNickName(c *gin.Context) {
-	nickname := c.Param("nickname")
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	player, err := h.PlayerDomainService.GetPlayerByNickName(ctx, nickname)
-	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
-		return
-	}
-
-	h.writePublicPlayer(ctx, c, player)
-}
-
 // writePublicPlayer responds with what visitors can see of a player.
 func (h *PlayerHandler) writePublicPlayer(ctx context.Context, c *gin.Context, player *domain.Player) {
 	career, err := h.StatisticsDomainService.GetPlayerCareer(ctx, player.ID)

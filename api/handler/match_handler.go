@@ -209,43 +209,6 @@ func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {
 	helper.WriteSuccessResponse(c, http.StatusOK, h.PlayerMapper.DomainListToDTO(players), "Match players saved successfully")
 }
 
-// GetNextMatchByTeamID godoc
-// @Summary      Get next match for a team
-// @Description  Returns the next scheduled match for a specific team
-// @Tags         matches
-// @ID           getNextMatchByTeamID
-// @Param        id      path      int  true  "Team ID"
-// @Success      200     {object}  dto.MatchResponse "Next match found"
-// @Failure      400     {object}  helper.AppError "Invalid input"
-// @Failure      404     {object}  helper.AppError "No upcoming matches found"
-// @Failure      500     {object}  helper.AppError "Internal server error"
-// @Router       /teams/{id}/next-match [get]
-func (h *MatchHandler) GetNextMatchByTeamID(c *gin.Context) {
-	teamIDStr := c.Param("id")
-	teamID, err := strconv.ParseUint(teamIDStr, 10, 64)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid team ID"))
-		return
-	}
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	match, err := h.MatchDomainService.GetNextMatchByTeamID(ctx, teamID)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		return
-	}
-	if match == nil {
-		helper.WriteErrorResponse(c, helper.NewNotFoundError("No upcoming matches found for this team"))
-		return
-	}
-
-	matchResponse := h.MatchMapper.DomainToDTO(match)
-	helper.WriteSuccessResponse(c, http.StatusOK, matchResponse, "Next match found successfully")
-}
-
 // UpdateMatch godoc
 // @Summary      Update an existing match
 // @Description  Updates the details of an existing match by ID

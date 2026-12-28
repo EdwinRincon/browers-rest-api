@@ -1,11 +1,5 @@
 package constants
 
-// User Roles
-const (
-	RoleAdmin = "admin"
-	RoleTeam  = "team" // Members of the club without access to the administration
-)
-
 // Common error messages
 const (
 	MsgInvalidID         = "Invalid ID format"

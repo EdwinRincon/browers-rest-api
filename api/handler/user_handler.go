@@ -144,40 +144,6 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	helper.WriteSuccessResponse(c, http.StatusCreated, response, "User created successfully")
 }
 
-// GetUserByUsername godoc
-// @Summary Get a user by username
-// @Tags users
-// @ID getUserByUsername
-// @Param username path string true "Username"
-// @Success 200 {object} dto.UserResponse "User retrieved successfully"
-// @Failure 400 {object} helper.AppError "Invalid input"
-// @Failure 403 {object} helper.AppError "Administrators only"
-// @Failure 404 {object} helper.AppError "User not found"
-// @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /users/{username} [get]
-// @Security BearerAuth
-func (h *UserHandler) GetUserByUsername(c *gin.Context) {
-	username := c.Param("username")
-
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
-
-	user, err := h.UserDomainService.GetUserByUsername(ctx, username)
-	if err != nil {
-		if errors.Is(err, domain.ErrRecordNotFound) {
-			helper.WriteErrorResponse(c, helper.NewNotFoundError("user"))
-		} else {
-			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		}
-		return
-	}
-
-	// Map domain user to DTO response
-	userResponse := h.UserMapper.DomainToDTO(user, nil)
-	helper.WriteSuccessResponse(c, http.StatusOK, userResponse, "User retrieved successfully")
-}
-
 // GetPaginatedUsers godoc
 // @Summary Get paginated users
 // @Tags users

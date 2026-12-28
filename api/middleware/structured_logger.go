@@ -3,7 +3,6 @@ package middleware
 import (
 	"crypto/rand"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/EdwinRincon/browersfc-api/pkg/logger"
@@ -34,25 +33,6 @@ func randomString(n int) string {
 		b[i] = letters[int(rb)%len(letters)]
 	}
 	return string(b)
-}
-
-// shouldSkipPath determines if a path should have minimal logging
-func shouldSkipPath(path string) bool {
-	skipPaths := []string{
-		"/healthz",
-		"/metrics",
-		"/favicon.ico",
-		"/css/",
-		"/js/",
-		"/static/",
-	}
-
-	for _, prefix := range skipPaths {
-		if strings.HasPrefix(path, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 // StructuredLogger returns a Gin middleware that logs requests using structured logging.
@@ -87,6 +67,6 @@ func StructuredLogger() gin.HandlerFunc {
 		durationMs := float64(time.Since(start).Nanoseconds()) / 1e6
 
 		// Use the centralized logger to log this HTTP request
-		logger.LogHTTPRequest(c, durationMs, shouldSkipPath(c.Request.URL.Path))
+		logger.LogHTTPRequest(c, durationMs)
 	}
 }

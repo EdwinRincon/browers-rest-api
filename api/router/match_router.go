@@ -4,6 +4,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/handler"
 	"github.com/EdwinRincon/browersfc-api/api/middleware"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
 )
@@ -19,15 +20,9 @@ func InitializeMatchRoutes(r *gin.Engine, matchHandler *handler.MatchHandler, au
 			matches.GET("/:id/players", middleware.JwtAuthMiddleware(authService), matchHandler.GetMatchPlayers) // Not public: it can hold a lineup before the match
 		}
 
-		// Team-related match routes
-		teams := api.Group("/teams")
-		{
-			teams.GET("/:id/next-match", matchHandler.GetNextMatchByTeamID) // GET /teams/:id/next-match
-		}
-
 		// Admin-only match routes
 		admin := api.Group("/admin")
-		admin.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin))
+		admin.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(domain.RoleAdmin))
 		{
 			adminMatches := admin.Group("/matches")
 			{

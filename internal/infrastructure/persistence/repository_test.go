@@ -105,34 +105,6 @@ func currentSeasonIDs(t *testing.T, db *gorm.DB) []uint64 {
 	return ids
 }
 
-func TestGetNextMatchByTeamIDReturnsEarliestUpcomingMatch(t *testing.T) {
-	db := newTestDB(t)
-	createLeague(t, db)
-	repo := persistence.NewMatchRepository(db)
-	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Second)
-
-	past := newMatch(now.Add(-time.Hour))
-	past.Location = "past"
-	later := newMatch(now.Add(48 * time.Hour))
-	later.Location = "later"
-	next := newMatch(now.Add(24 * time.Hour))
-	next.Location = "next"
-	for _, m := range []*domain.Match{past, later, next} {
-		if err := repo.CreateMatch(ctx, m); err != nil {
-			t.Fatalf("create match: %v", err)
-		}
-	}
-
-	got, err := repo.GetNextMatchByTeamID(ctx, 1)
-	if err != nil {
-		t.Fatalf("GetNextMatchByTeamID: %v", err)
-	}
-	if got == nil || got.Location != "next" {
-		t.Fatalf("got %+v, want the match located at \"next\"", got)
-	}
-}
-
 func TestCreateMatchStoresKickoffInUTC(t *testing.T) {
 	db := newTestDB(t)
 	createLeague(t, db)

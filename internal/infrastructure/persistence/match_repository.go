@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
 	"github.com/EdwinRincon/browersfc-api/domain"
@@ -67,28 +66,6 @@ func (mr *MatchRepositoryImpl) GetPaginatedMatches(ctx context.Context, filter d
 	}
 	matches, total, err := findPage[model.Match](query, EntityMatch, sort, order, page, pageSize, "Season", "HomeTeam", "AwayTeam", "MVPPlayer")
 	return mr.mapper.ModelListToDomain(matches), total, err
-}
-
-// GetNextMatchByTeamID retrieves the next scheduled match for a team
-func (mr *MatchRepositoryImpl) GetNextMatchByTeamID(ctx context.Context, teamID uint64) (*domain.Match, error) {
-	var match model.Match
-	result := mr.db.WithContext(ctx).
-		Preload("HomeTeam").
-		Preload("AwayTeam").
-		Preload("Season").
-		Where("(home_team_id = ? OR away_team_id = ?)", teamID, teamID).
-		Where("kickoff >= ?", time.Now()).
-		Where("status = ?", "scheduled").
-		Order("kickoff ASC").
-		First(&match)
-
-	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if result.Error != nil {
-		return nil, fmt.Errorf("error getting next match for team: %w", result.Error)
-	}
-	return mr.mapper.ModelToDomain(&match), nil
 }
 
 // UpdateMatch updates an existing match, except its MVP

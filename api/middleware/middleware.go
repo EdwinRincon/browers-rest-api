@@ -117,7 +117,7 @@ func RBACMiddleware(allowedRoles ...string) gin.HandlerFunc {
 				"event", "access_granted",
 				"user_id", userID,
 				"role", userRole,
-				"path", logger.RequestPath(c),
+				"path", c.Request.URL.Path,
 				"method", c.Request.Method)
 			c.Next()
 			return
@@ -129,7 +129,7 @@ func RBACMiddleware(allowedRoles ...string) gin.HandlerFunc {
 			"user_id", userID,
 			"role", userRole,
 			"allowedRoles", allowedRoles,
-			"path", logger.RequestPath(c),
+			"path", c.Request.URL.Path,
 			"method", c.Request.Method,
 			"ip", c.ClientIP())
 

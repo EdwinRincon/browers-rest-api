@@ -54,23 +54,6 @@ func (s *PlayerDomainService) GetPlayerByID(ctx context.Context, id uint64) (*do
 	return player, nil
 }
 
-func (s *PlayerDomainService) GetPlayerByNickName(ctx context.Context, nickName string) (*domain.Player, error) {
-	if nickName == "" {
-		return nil, domain.ErrInvalidData
-	}
-
-	player, err := s.playerRepository.GetPlayerByNickName(ctx, nickName)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get player by nickname: %w", err)
-	}
-
-	if player == nil {
-		return nil, domain.ErrRecordNotFound
-	}
-
-	return player, nil
-}
-
 // GetPaginatedPlayers retrieves a paginated list of players.
 func (s *PlayerDomainService) GetPaginatedPlayers(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Player, int64, error) {
 	return s.playerRepository.GetPaginatedPlayers(ctx, sort, order, page, pageSize)

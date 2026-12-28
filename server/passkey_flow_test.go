@@ -562,17 +562,15 @@ func TestPublicPlayersLeaveOutPersonalData(t *testing.T) {
 	if err := persistence.NewPlayerRepository(c.db).CreatePlayer(context.Background(), player); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/players/1", "/api/players/nickname/Nick"} {
-		w := c.do(http.MethodGet, path, "", nil)
-		c.wantStatus(w, http.StatusOK)
-		body := w.Body.String()
-		if !strings.Contains(body, "Nick") {
-			t.Errorf("%s = %s, want the player", path, body)
-		}
-		for _, private := range []string{`"birth_date"`, `"injured"`, `"user`} {
-			if strings.Contains(body, private) {
-				t.Errorf("%s contains %s: %s", path, private, body)
-			}
+	w := c.do(http.MethodGet, "/api/players/1", "", nil)
+	c.wantStatus(w, http.StatusOK)
+	body := w.Body.String()
+	if !strings.Contains(body, "Nick") {
+		t.Errorf("public player = %s, want the player", body)
+	}
+	for _, private := range []string{`"birth_date"`, `"injured"`, `"user`} {
+		if strings.Contains(body, private) {
+			t.Errorf("public player contains %s: %s", private, body)
 		}
 	}
 	c.wantStatus(c.do(http.MethodGet, "/api/admin/players", "", nil), http.StatusUnauthorized)

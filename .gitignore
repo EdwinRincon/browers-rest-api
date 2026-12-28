@@ -44,7 +44,6 @@ ehthumbs.db
 Thumbs.db
 
 # Project specific
-MOCK_DATA.sql
 docs/
 
 # Logs
@@ -55,7 +54,6 @@ logs/
 *.tmp
 *.temp
 *.bak
-IGNORE.md
 
 # Version control
 .git/
@@ -63,7 +61,6 @@ IGNORE.md
 
 # CI/CD
 /.github/
-sonar-project.properties
 
 # Misc
 *.cache

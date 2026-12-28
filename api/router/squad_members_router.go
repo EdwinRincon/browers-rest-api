@@ -4,6 +4,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/handler"
 	"github.com/EdwinRincon/browersfc-api/api/middleware"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
 )
@@ -26,7 +27,7 @@ func InitializeSquadMemberRoutes(r *gin.Engine, squadMemberHandler *handler.Squa
 
 	// Admin-only
 	adminRoutes := api.Group("/admin")
-	adminRoutes.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin))
+	adminRoutes.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(domain.RoleAdmin))
 	{
 		admin := adminRoutes.Group("/squad-members")
 		{

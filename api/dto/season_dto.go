@@ -28,22 +28,6 @@ type SeasonResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type SeasonStatsResponse struct {
-	ID            uint64    `json:"id"`
-	Year          uint16    `json:"year"`
-	StartDate     time.Time `json:"start_date"`
-	EndDate       time.Time `json:"end_date"`
-	IsCurrent     bool      `json:"is_current"`
-	MatchCount    int       `json:"match_count"`
-	TeamCount     int       `json:"team_count"`
-	PlayerCount   int       `json:"player_count"`
-	ArticleCount  int       `json:"article_count"`
-	TotalGoals    int       `json:"total_goals"`
-	TotalRedCards int       `json:"total_red_cards"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
-}
-
 type SeasonShort struct {
 	ID   uint64 `json:"id"`
 	Year uint16 `json:"year"`

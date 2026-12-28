@@ -4,6 +4,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/api/constants"
 	"github.com/EdwinRincon/browersfc-api/api/handler"
 	"github.com/EdwinRincon/browersfc-api/api/middleware"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
 )
@@ -23,7 +24,7 @@ func InitializeTeamRoutes(r *gin.Engine, teamHandler *handler.TeamHandler, authS
 
 	// Admin-only routes
 	adminTeams := api.Group("/admin/teams")
-	adminTeams.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin))
+	adminTeams.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(domain.RoleAdmin))
 	{
 		adminTeams.POST("", teamHandler.CreateTeam)
 		adminTeams.PUT("/:id", teamHandler.UpdateTeam)

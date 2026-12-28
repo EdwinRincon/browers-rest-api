@@ -60,10 +60,6 @@ func (s *userStore) GetPaginatedUsers(context.Context, string, string, int, int)
 	return []domain.User{{Username: "private@example.com"}}, 1, nil
 }
 
-func (s *userStore) GetUserByUsername(context.Context, string) (*domain.User, error) {
-	return &domain.User{Username: "private@example.com"}, nil
-}
-
 func (s *userStore) RevokeSessions(_ context.Context, id string) error {
 	u := s.users[id]
 	u.SessionVersion++
@@ -150,11 +146,9 @@ func (a *app) wantStatus(w *httptest.ResponseRecorder, want int) {
 
 func TestUserDataIsAdminOnly(t *testing.T) {
 	a := newApp(t)
-	for _, path := range []string{"/api/users", "/api/users/private@example.com"} {
-		a.wantStatus(a.do(http.MethodGet, path, "", nil), http.StatusUnauthorized)
-		a.wantStatus(a.do(http.MethodGet, path, a.token(teamID), nil), http.StatusForbidden)
-		a.wantStatus(a.do(http.MethodGet, path, a.token(adminID), nil), http.StatusOK)
-	}
+	a.wantStatus(a.do(http.MethodGet, "/api/users", "", nil), http.StatusUnauthorized)
+	a.wantStatus(a.do(http.MethodGet, "/api/users", a.token(teamID), nil), http.StatusForbidden)
+	a.wantStatus(a.do(http.MethodGet, "/api/users", a.token(adminID), nil), http.StatusOK)
 }
 
 func TestRoleChangeAppliesToExistingTokens(t *testing.T) {
@@ -290,12 +284,12 @@ func TestInvalidRequestIDIsReplaced(t *testing.T) {
 
 func TestLogsContainNoEmailAddresses(t *testing.T) {
 	a := newApp(t)
-	a.do(http.MethodGet, "/api/users/private@example.com", a.token(adminID), nil)
+	a.do(http.MethodGet, "/api/users", a.token(adminID), nil)
 	a.do(http.MethodGet, "/api/users", a.token(teamID), nil)
 	if strings.Contains(a.logs.String(), "@example.com") {
 		t.Errorf("logs contain an email address: %s", a.logs)
 	}
-	if !strings.Contains(a.logs.String(), `"user_id":"`+adminID+`"`) {
+	if !strings.Contains(a.logs.String(), `"user_id":"`+teamID+`"`) {
 		t.Error("logs do not identify the user by ID")
 	}
 }

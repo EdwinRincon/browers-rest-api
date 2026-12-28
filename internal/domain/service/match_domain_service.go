@@ -48,11 +48,6 @@ func (s *MatchDomainService) GetPaginatedMatches(ctx context.Context, filter dom
 	return s.matchRepository.GetPaginatedMatches(ctx, filter, sort, order, page, pageSize)
 }
 
-// GetNextMatchByTeamID retrieves the next scheduled match for a team
-func (s *MatchDomainService) GetNextMatchByTeamID(ctx context.Context, teamID uint64) (*domain.Match, error) {
-	return s.matchRepository.GetNextMatchByTeamID(ctx, teamID)
-}
-
 func (s *MatchDomainService) UpdateMatch(ctx context.Context, id uint64, match *domain.Match) (*domain.Match, error) {
 	// First check if match exists
 	existingMatch, err := s.matchRepository.GetMatchByID(ctx, id)

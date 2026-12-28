@@ -129,18 +129,10 @@ func GetRequestID(ctx context.Context) (string, bool) {
 	return "", false
 }
 
-// RequestPath returns the path to log. It hides the username, which is an email address.
-func RequestPath(c *gin.Context) string {
-	if c.Param("username") != "" {
-		return c.FullPath()
-	}
-	return c.Request.URL.Path
-}
-
 // WithHTTPRequest enriches logger with HTTP request metadata from Gin context
 func WithHTTPRequest(l *slog.Logger, c *gin.Context, durationMs float64) *slog.Logger {
 	// Build full path with query parameters if present
-	path := RequestPath(c)
+	path := c.Request.URL.Path
 	if c.Request.URL.RawQuery != "" {
 		path = path + "?" + c.Request.URL.RawQuery
 	}
@@ -193,12 +185,7 @@ func Error(ctx context.Context, msg string, args ...any) {
 
 // LogHTTPRequest logs an HTTP request with all its metadata
 // This is the centralized function for logging HTTP requests
-func LogHTTPRequest(c *gin.Context, durationMs float64, shouldSkip bool) {
-	// Skip detailed logging for health checks and static files if successful
-	if shouldSkip {
-		return
-	}
-
+func LogHTTPRequest(c *gin.Context, durationMs float64) {
 	// Get logger with request ID
 	logger := GetLogger(c)
 

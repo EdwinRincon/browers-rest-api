@@ -7,11 +7,6 @@ import (
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
-// Error constants
-const (
-	ErrTeamIDCannotBeZero = "team ID cannot be zero"
-)
-
 // TeamDomainService encapsulates business logic for team operations.
 type TeamDomainService struct {
 	teamRepository domain.TeamRepository
@@ -39,10 +34,6 @@ func (s *TeamDomainService) CreateTeam(ctx context.Context, team *domain.Team) (
 }
 
 func (s *TeamDomainService) GetTeamByID(ctx context.Context, id uint64) (*domain.Team, error) {
-	if id == 0 {
-		return nil, fmt.Errorf("%s", ErrTeamIDCannotBeZero)
-	}
-
 	team, err := s.teamRepository.GetTeamByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get team by ID: %w", err)
@@ -93,10 +84,6 @@ func (s *TeamDomainService) UpdateTeam(ctx context.Context, id uint64, team *dom
 }
 
 func (s *TeamDomainService) DeleteTeam(ctx context.Context, id uint64) error {
-	if id == 0 {
-		return fmt.Errorf("%s", ErrTeamIDCannotBeZero)
-	}
-
 	// Check if team exists
 	existing, err := s.teamRepository.GetTeamByID(ctx, id)
 	if err != nil {

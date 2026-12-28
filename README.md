@@ -320,7 +320,6 @@ POST   /api/auth/logout
 
 ```text
 GET    /api/users
-GET    /api/users/:username
 POST   /api/admin/users                 (recent login)
 PUT    /api/admin/users/:id             (recent login)
 DELETE /api/admin/users/:id             (recent login)

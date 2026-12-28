@@ -25,6 +25,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/passkey"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
+	"github.com/EdwinRincon/browersfc-api/pkg/validation"
 )
 
 type Server struct {
@@ -94,6 +95,8 @@ func NewServer() *Server {
 		slog.Error("Failed to configure the website", "error", err)
 		os.Exit(1)
 	}
+
+	validation.UseJSONNames()
 
 	// Create a new Gin instance without any middleware
 	r := gin.New()
