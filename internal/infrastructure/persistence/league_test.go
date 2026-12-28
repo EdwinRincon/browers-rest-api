@@ -25,10 +25,77 @@ func createMatch(t *testing.T, db *gorm.DB, status string, home, away uint64, ho
 	if err := repo.CreateMatch(ctx, match); err != nil {
 		t.Fatalf("create match: %v", err)
 	}
-	if err := repo.SaveMatchPlayers(ctx, match.ID, players, mvp); err != nil {
+	if err := repo.SaveMatchPlayers(ctx, match.ID, players, mvp, readTime(t, repo, match.ID)); err != nil {
 		t.Fatalf("save match players: %v", err)
 	}
 	return match
+}
+
+// readTime returns the UpdatedAt of a match, as a client that has just read it.
+func readTime(t *testing.T, repo domain.MatchRepository, id uint64) time.Time {
+	t.Helper()
+	match, err := repo.GetMatchByID(context.Background(), id)
+	if err != nil || match == nil {
+		t.Fatalf("read match: %v, %v", match, err)
+	}
+	return match.UpdatedAt
+}
+
+func TestStaleChangesDoNotReplaceNewerOnes(t *testing.T) {
+	db := newTestDB(t)
+	createLeague(t, db)
+	ctx := context.Background()
+	repo := persistence.NewMatchRepository(db)
+	lineup := []domain.MatchPlayer{{PlayerID: 1, Position: "del", Starting: true}}
+	id := createMatch(t, db, "in_progress", 1, 2, 0, 0, nil, lineup...).ID
+
+	// Somebody opens the match, and a goal arrives before they save it
+	stale, err := repo.GetMatchByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal := &domain.Goal{MatchID: id, TeamID: 1, PlayerID: ptr(uint64(1)), ScoredAt: time.Now()}
+	if err := persistence.NewLiveMatchRepository(db).AddGoal(ctx, goal, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateMatch(ctx, id, stale); !errors.Is(err, domain.ErrMatchChanged) {
+		t.Errorf("stale match: %v, want ErrMatchChanged", err)
+	}
+	if err := repo.SaveMatchPlayers(ctx, id, lineup, nil, stale.UpdatedAt); !errors.Is(err, domain.ErrMatchChanged) {
+		t.Errorf("stale lineup: %v, want ErrMatchChanged", err)
+	}
+	match, err := repo.GetMatchByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if players, err := repo.GetMatchPlayers(ctx, id); err != nil || match.HomeGoals != 1 || players[0].Goals != 1 {
+		t.Errorf("the goal was lost: match %+v, players %+v, %v", match, players, err)
+	}
+
+	match.Location = "Elsewhere"
+	if err := repo.UpdateMatch(ctx, id, match); err != nil {
+		t.Errorf("after reading it again: %v", err)
+	}
+	if err := repo.UpdateMatch(ctx, id, match); !errors.Is(err, domain.ErrMatchChanged) {
+		t.Errorf("the same update again: %v, want ErrMatchChanged", err)
+	}
+}
+
+func TestMatchesExistOnce(t *testing.T) {
+	db := newTestDB(t)
+	createLeague(t, db)
+	ctx := context.Background()
+	repo := persistence.NewMatchRepository(db)
+	kickoff := time.Date(2030, 5, 1, 20, 0, 0, 0, time.UTC)
+	if err := repo.CreateMatch(ctx, newMatch(kickoff)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateMatch(ctx, newMatch(kickoff)); !errors.Is(err, domain.ErrRecordAlreadyExists) {
+		t.Errorf("the same match again: %v, want ErrRecordAlreadyExists", err)
+	}
+	if err := repo.CreateMatch(ctx, newMatch(kickoff.AddDate(0, 1, 0))); err != nil {
+		t.Errorf("another day: %v", err)
+	}
 }
 
 func TestSaveMatchPlayersReplacesPlayersAndMVP(t *testing.T) {
@@ -44,7 +111,7 @@ func TestSaveMatchPlayersReplacesPlayersAndMVP(t *testing.T) {
 		{PlayerID: 2, Position: "por"},
 		{PlayerID: 1, Position: "med", Starting: true},
 	}
-	if err := repo.SaveMatchPlayers(ctx, match.ID, replacement, nil); err != nil {
+	if err := repo.SaveMatchPlayers(ctx, match.ID, replacement, nil, readTime(t, repo, match.ID)); err != nil {
 		t.Fatalf("replace: %v", err)
 	}
 	players, err := repo.GetMatchPlayers(ctx, match.ID)
@@ -60,7 +127,7 @@ func TestSaveMatchPlayersReplacesPlayersAndMVP(t *testing.T) {
 
 	// A failure keeps what there was
 	missing := []domain.MatchPlayer{{PlayerID: 99, Position: "del"}}
-	if err := repo.SaveMatchPlayers(ctx, match.ID, missing, ptr(uint64(1))); !errors.Is(err, domain.ErrInvalidData) {
+	if err := repo.SaveMatchPlayers(ctx, match.ID, missing, ptr(uint64(1)), readTime(t, repo, match.ID)); !errors.Is(err, domain.ErrInvalidData) {
 		t.Errorf("missing player error = %v, want ErrInvalidData", err)
 	}
 	players, _ = repo.GetMatchPlayers(ctx, match.ID)
@@ -77,6 +144,7 @@ func TestUpdateMatchKeepsTheMVP(t *testing.T) {
 	match := createMatch(t, db, "completed", 1, 2, 1, 0, ptr(uint64(1)), domain.MatchPlayer{PlayerID: 1, Position: "del"})
 
 	match.MVPPlayerID, match.Location = nil, "Elsewhere"
+	match.UpdatedAt = readTime(t, repo, match.ID)
 	if err := repo.UpdateMatch(context.Background(), match.ID, match); err != nil {
 		t.Fatalf("update: %v", err)
 	}

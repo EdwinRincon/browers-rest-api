@@ -24,6 +24,7 @@ type UpdateMatchRequest struct {
 	HomeTeamID *uint64    `json:"home_team_id,omitempty"`
 	AwayTeamID *uint64    `json:"away_team_id,omitempty"`
 	SeasonID   *uint64    `json:"season_id,omitempty"`
+	UpdatedAt  time.Time  `json:"updated_at" binding:"required"` // The one of the match when it was read
 }
 
 type MatchResponse struct {

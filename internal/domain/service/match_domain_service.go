@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
@@ -112,8 +113,8 @@ func (s *MatchDomainService) GetMatchPlayers(ctx context.Context, matchID uint64
 	return s.matchRepository.GetMatchPlayers(ctx, matchID)
 }
 
-// SaveMatchPlayers replaces the players and the MVP of a match
-func (s *MatchDomainService) SaveMatchPlayers(ctx context.Context, matchID uint64, players []domain.MatchPlayer, mvpPlayerID *uint64) ([]domain.MatchPlayer, error) {
+// SaveMatchPlayers replaces the players and the MVP of a match, unless it has changed since readAt
+func (s *MatchDomainService) SaveMatchPlayers(ctx context.Context, matchID uint64, players []domain.MatchPlayer, mvpPlayerID *uint64, readAt time.Time) ([]domain.MatchPlayer, error) {
 	match, err := s.GetMatchByID(ctx, matchID)
 	if err != nil {
 		return nil, err
@@ -128,7 +129,7 @@ func (s *MatchDomainService) SaveMatchPlayers(ctx context.Context, matchID uint6
 		return nil, domain.ErrMVPNotInMatch
 	}
 
-	if err := s.matchRepository.SaveMatchPlayers(ctx, matchID, players, mvpPlayerID); err != nil {
+	if err := s.matchRepository.SaveMatchPlayers(ctx, matchID, players, mvpPlayerID, readAt); err != nil {
 		return nil, err
 	}
 	return s.matchRepository.GetMatchPlayers(ctx, matchID)

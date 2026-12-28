@@ -25,7 +25,7 @@ func InitializeLiveMatchRoutes(r *gin.Engine, liveHandler *handler.LiveMatchHand
 			admin.POST("/start", liveHandler.StartMatch)
 			admin.POST("/finish", liveHandler.FinishMatch)
 			admin.POST("/goals", liveHandler.AddGoal)
-			admin.DELETE("/goals/last", liveHandler.UndoLastGoal)
+			admin.DELETE("/goals/:goal_id", liveHandler.UndoGoal)
 		}
 	}
 }

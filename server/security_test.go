@@ -173,7 +173,7 @@ func TestOnlyAdministratorsRunTheMatches(t *testing.T) {
 		{http.MethodPost, "/api/admin/matches/1/start"},
 		{http.MethodPost, "/api/admin/matches/1/finish"},
 		{http.MethodPost, "/api/admin/matches/1/goals"},
-		{http.MethodDelete, "/api/admin/matches/1/goals/last"},
+		{http.MethodDelete, "/api/admin/matches/1/goals/1"},
 	} {
 		a.wantStatus(a.do(route.method, route.path, "", nil), http.StatusUnauthorized)
 		a.wantStatus(a.do(route.method, route.path, a.token(teamID), nil), http.StatusForbidden)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
@@ -27,7 +28,7 @@ func (s *matchStore) GetMatchPlayers(context.Context, uint64) ([]domain.MatchPla
 	return s.players, nil
 }
 
-func (s *matchStore) SaveMatchPlayers(_ context.Context, _ uint64, players []domain.MatchPlayer, _ *uint64) error {
+func (s *matchStore) SaveMatchPlayers(_ context.Context, _ uint64, players []domain.MatchPlayer, _ *uint64, _ time.Time) error {
 	s.players = players
 	s.writes++
 	return nil
@@ -85,7 +86,7 @@ func TestSaveMatchPlayersRules(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &matchStore{}
-			_, err := NewMatchDomainService(store, squadStore{}, noFollowers{}).SaveMatchPlayers(context.Background(), tt.match, tt.players, tt.mvp)
+			_, err := NewMatchDomainService(store, squadStore{}, noFollowers{}).SaveMatchPlayers(context.Background(), tt.match, tt.players, tt.mvp, time.Time{})
 			if !errors.Is(err, tt.want) {
 				t.Errorf("error = %v, want %v", err, tt.want)
 			}

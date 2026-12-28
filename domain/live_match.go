@@ -27,12 +27,14 @@ type LiveMatch struct {
 type LiveMatchRepository interface {
 	// StartMatch begins at 0-0. It returns ErrMatchNotPending unless the match is still to be played.
 	StartMatch(ctx context.Context, matchID uint64) error
-	// FinishMatch, AddGoal and UndoLastGoal return ErrMatchNotInPlay unless it is in play.
+	// FinishMatch, AddGoal and UndoGoal return ErrMatchNotInPlay unless it is in play.
 	FinishMatch(ctx context.Context, matchID uint64) error
-	// AddGoal also adds the goal to the score and to the data of the player.
-	AddGoal(ctx context.Context, goal *Goal) error
-	// UndoLastGoal reverts AddGoal. It returns ErrRecordNotFound when there are no goals.
-	UndoLastGoal(ctx context.Context, matchID uint64) error
+	// AddGoal also adds the goal to the score and to the data of the player. It returns
+	// ErrScoreChanged unless the last goal is the given one, zero before the first: a repeated
+	// request, or two administrators who note the same goal, add it only once.
+	AddGoal(ctx context.Context, goal *Goal, lastGoalID uint64) error
+	// UndoGoal reverts AddGoal. It returns ErrScoreChanged unless the goal is the last one.
+	UndoGoal(ctx context.Context, matchID, goalID uint64) error
 	GetGoals(ctx context.Context, matchID uint64) ([]Goal, error)
 }
 

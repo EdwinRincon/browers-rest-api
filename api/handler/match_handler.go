@@ -39,7 +39,9 @@ func NewMatchHandler(matchDomainService *service.MatchDomainService) *MatchHandl
 // @Param        match  body      dto.CreateMatchRequest  true  "Match data"
 // @Success      201    {object}  dto.MatchResponse "Created match"
 // @Failure      400    {object}  helper.AppError "Invalid input"
-// @Failure      409    {object}  helper.AppError "Conflict"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
+// @Failure      409    {object}  helper.AppError "The match already exists"
 // @Failure      500    {object}  helper.AppError "Internal server error"
 // @Router       /admin/matches [post]
 // @Security     BearerAuth
@@ -78,7 +80,6 @@ func (h *MatchHandler) CreateMatch(c *gin.Context) {
 // @Failure      404  {object}  helper.AppError "Match not found"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /matches/{id} [get]
-// @Security     BearerAuth
 func (h *MatchHandler) GetMatchByID(c *gin.Context) {
 	matchID := c.Param("id")
 	id, err := strconv.ParseUint(matchID, 10, idBits)
@@ -109,6 +110,7 @@ func (h *MatchHandler) GetMatchByID(c *gin.Context) {
 // @Summary Get paginated matches
 // @Description Retrieve matches with pagination, filters, optional sorting, and ordering.
 // @Tags matches
+// @ID getPaginatedMatches
 // @Produce json
 // @Param season_id query int false "Season ID"
 // @Param team_id query int false "Team ID, at home or away"
@@ -156,9 +158,11 @@ func (h *MatchHandler) GetPaginatedMatches(c *gin.Context) {
 // @Summary Get the players of a match
 // @Description Retrieve the lineup of the club in a match, with what each player did in it.
 // @Tags matches
+// @ID getMatchPlayers
 // @Produce json
 // @Param id path int true "Match ID"
 // @Success 200 {object} helper.AppSuccess{data=[]dto.MatchPlayerResponse}
+// @Failure 401 {object} helper.AppError "No valid session"
 // @Failure 404 {object} helper.AppError "Match not found"
 // @Router /matches/{id}/players [get]
 // @Security BearerAuth
@@ -182,14 +186,17 @@ func (h *MatchHandler) GetMatchPlayers(c *gin.Context) {
 // @Summary Save the players of a match
 // @Description Replace the lineup of the club in a match, what each player did in it and the MVP. The club must play the match, and the players must be in the squad of its season.
 // @Tags matches
+// @ID saveMatchPlayers
 // @Accept json
 // @Produce json
 // @Param id path int true "Match ID"
 // @Param players body dto.SaveMatchPlayersRequest true "All the players of the match"
 // @Success 200 {object} helper.AppSuccess{data=[]dto.MatchPlayerResponse}
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Match not found"
-// @Failure 409 {object} helper.AppError "The club does not play, too many starters, a player outside the squad or an MVP outside the match"
+// @Failure 409 {object} helper.AppError "The club does not play, too many starters, a player outside the squad, an MVP outside the match or a match that has changed since it was read"
 // @Router /admin/matches/{id}/players [put]
 // @Security BearerAuth
 func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {
@@ -205,7 +212,7 @@ func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	players, err := h.MatchDomainService.SaveMatchPlayers(ctx, id, h.PlayerMapper.DTOListToDomain(request.Players), request.MVPPlayerID)
+	players, err := h.MatchDomainService.SaveMatchPlayers(ctx, id, h.PlayerMapper.DTOListToDomain(request.Players), request.MVPPlayerID, request.UpdatedAt)
 	if err != nil {
 		writeDomainError(c, err, "match")
 		return
@@ -224,7 +231,10 @@ func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {
 // @Param        match  body      dto.UpdateMatchRequest true  "Updated match data"
 // @Success      200    {object}  dto.MatchResponse "Match updated"
 // @Failure      400    {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      404    {object}  helper.AppError "Match not found"
+// @Failure      409    {object}  helper.AppError "The match has changed since it was read, has players or already exists"
 // @Failure      500    {object}  helper.AppError "Internal server error"
 // @Router       /admin/matches/{id} [put]
 // @Security     BearerAuth
@@ -277,6 +287,8 @@ func (h *MatchHandler) UpdateMatch(c *gin.Context) {
 // @Param        id   path      int  true  "Match ID"
 // @Success      204 "No Content"
 // @Failure      400  {object}  helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /admin/matches/{id} [delete]
 // @Security     BearerAuth

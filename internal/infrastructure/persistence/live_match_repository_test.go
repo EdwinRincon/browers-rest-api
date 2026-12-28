@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,11 +22,11 @@ func TestLiveMatch(t *testing.T) {
 	}
 	scorer, outsider := uint64(1), uint64(2)
 	lineup := []domain.MatchPlayer{{PlayerID: scorer, Position: "del", Starting: true}}
-	if err := matches.SaveMatchPlayers(ctx, 1, lineup, nil); err != nil {
+	if err := matches.SaveMatchPlayers(ctx, 1, lineup, nil, readTime(t, matches, 1)); err != nil {
 		t.Fatal(err)
 	}
-	goal := func(team uint64, player *uint64) error {
-		return live.AddGoal(ctx, &domain.Goal{MatchID: 1, TeamID: team, PlayerID: player, ScoredAt: time.Now()})
+	goal := func(team uint64, player *uint64, last uint64) error {
+		return live.AddGoal(ctx, &domain.Goal{MatchID: 1, TeamID: team, PlayerID: player, ScoredAt: time.Now()}, last)
 	}
 	expect := func(step string, err, want error, status string, home, away, scored uint8, goals int) {
 		t.Helper()
@@ -49,34 +50,54 @@ func TestLiveMatch(t *testing.T) {
 		}
 	}
 
-	expect("goal before the match", goal(1, nil), domain.ErrMatchNotInPlay, "scheduled", 1, 2, 0, 0)
+	expect("goal before the match", goal(1, nil, 0), domain.ErrMatchNotInPlay, "scheduled", 1, 2, 0, 0)
 	expect("start", live.StartMatch(ctx, 1), nil, "in_progress", 0, 0, 0, 0)
 	expect("start twice", live.StartMatch(ctx, 1), domain.ErrMatchNotPending, "in_progress", 0, 0, 0, 0)
-	expect("undo nothing", live.UndoLastGoal(ctx, 1), domain.ErrRecordNotFound, "in_progress", 0, 0, 0, 0)
-	expect("goal", goal(1, &scorer), nil, "in_progress", 1, 0, 1, 1)
-	expect("goal of an absent player", goal(1, &outsider), domain.ErrPlayerNotInMatch, "in_progress", 1, 0, 1, 1)
-	expect("goal of the rival", goal(2, nil), nil, "in_progress", 1, 1, 1, 2)
-	expect("undo the rival", live.UndoLastGoal(ctx, 1), nil, "in_progress", 1, 0, 1, 1)
+	expect("undo nothing", live.UndoGoal(ctx, 1, 0), domain.ErrScoreChanged, "in_progress", 0, 0, 0, 0)
+	expect("goal", goal(1, &scorer, 0), nil, "in_progress", 1, 0, 1, 1)
+	expect("the same goal again", goal(1, &scorer, 0), domain.ErrScoreChanged, "in_progress", 1, 0, 1, 1)
+	first := lastGoalID(t, live)
+	expect("goal of an absent player", goal(1, &outsider, first), domain.ErrPlayerNotInMatch, "in_progress", 1, 0, 1, 1)
+	expect("goal of the rival", goal(2, nil, first), nil, "in_progress", 1, 1, 1, 2)
+	second := lastGoalID(t, live)
+	expect("undo the first of two", live.UndoGoal(ctx, 1, first), domain.ErrScoreChanged, "in_progress", 1, 1, 1, 2)
+	expect("undo the rival", live.UndoGoal(ctx, 1, second), nil, "in_progress", 1, 0, 1, 1)
+	expect("undo it again", live.UndoGoal(ctx, 1, second), domain.ErrScoreChanged, "in_progress", 1, 0, 1, 1)
 	if noted, err := live.GetGoals(ctx, 1); err != nil || noted[0].Player == nil || noted[0].Player.NickName != "A1" {
 		t.Errorf("goals = %+v, %v; want the name of the scorer", noted, err)
 	}
-	expect("undo the club", live.UndoLastGoal(ctx, 1), nil, "in_progress", 0, 0, 0, 0)
+	expect("undo the club", live.UndoGoal(ctx, 1, first), nil, "in_progress", 0, 0, 0, 0)
 
-	// Two administrators at the same time
-	var both sync.WaitGroup
+	// Several administrators note the same goal at the same time
+	var all sync.WaitGroup
+	var added atomic.Int64
 	for range 10 {
-		both.Go(func() {
-			if err := goal(2, nil); err != nil {
+		all.Go(func() {
+			if err := goal(2, nil, 0); err == nil {
+				added.Add(1)
+			} else if !errors.Is(err, domain.ErrScoreChanged) {
 				t.Error(err)
 			}
 		})
 	}
-	both.Wait()
-	expect("simultaneous goals", nil, nil, "in_progress", 0, 10, 0, 10)
+	all.Wait()
+	if added.Load() != 1 {
+		t.Errorf("%d administrators added the goal, want 1", added.Load())
+	}
+	expect("simultaneous goals", nil, nil, "in_progress", 0, 1, 0, 1)
 
-	expect("finish", live.FinishMatch(ctx, 1), nil, "completed", 0, 10, 0, 10)
-	expect("finish twice", live.FinishMatch(ctx, 1), domain.ErrMatchNotInPlay, "completed", 0, 10, 0, 10)
+	expect("finish", live.FinishMatch(ctx, 1), nil, "completed", 0, 1, 0, 1)
+	expect("finish twice", live.FinishMatch(ctx, 1), domain.ErrMatchNotInPlay, "completed", 0, 1, 0, 1)
 	if err := matches.DeleteMatch(ctx, 1); err != nil {
 		t.Errorf("delete a match with goals: %v", err)
 	}
+}
+
+func lastGoalID(t *testing.T, live domain.LiveMatchRepository) uint64 {
+	t.Helper()
+	goals, err := live.GetGoals(context.Background(), 1)
+	if err != nil || len(goals) == 0 {
+		t.Fatalf("goals = %v, %v", goals, err)
+	}
+	return goals[len(goals)-1].ID
 }

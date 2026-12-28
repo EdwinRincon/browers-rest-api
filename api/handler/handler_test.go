@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/EdwinRincon/browersfc-api/domain"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
@@ -122,11 +123,12 @@ func TestUpdateMatchAppliesExplicitZeroAndKeepsOmittedFields(t *testing.T) {
 	repo := &fakeMatches{stored: domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1, HomeGoals: 1, AwayGoals: 2}}
 	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil, noFollowers{}))
 
-	w := serve(http.MethodPut, "/matches/:id", "/matches/7", `{"home_goals":0}`, h.UpdateMatch)
+	w := serve(http.MethodPut, "/matches/:id", "/matches/7", `{"home_goals":0,"updated_at":"2026-05-10T12:00:00Z"}`, h.UpdateMatch)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d; body: %s", w.Code, w.Body)
 	}
-	want := domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1, HomeGoals: 0, AwayGoals: 2}
+	want := domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1, HomeGoals: 0, AwayGoals: 2,
+		UpdatedAt: time.Date(2026, time.May, 10, 12, 0, 0, 0, time.UTC)}
 	if repo.stored != want {
 		t.Errorf("stored = %+v, want %+v", repo.stored, want)
 	}

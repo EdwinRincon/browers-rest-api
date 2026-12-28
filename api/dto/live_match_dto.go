@@ -3,8 +3,9 @@ package dto
 import "time"
 
 type AddGoalRequest struct {
-	TeamID   uint64  `json:"team_id" binding:"required"`
-	PlayerID *uint64 `json:"player_id,omitempty"` // Scorer, from the lineup of the club
+	TeamID     uint64  `json:"team_id" binding:"required"`
+	PlayerID   *uint64 `json:"player_id,omitempty"`    // Scorer, from the lineup of the club
+	LastGoalID uint64  `json:"last_goal_id,omitempty"` // Last goal that the administrator has seen, if any
 }
 
 type GoalResponse struct {

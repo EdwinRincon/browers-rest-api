@@ -1,9 +1,12 @@
 package dto
 
+import "time"
+
 // SaveMatchPlayersRequest replaces the lineup of the club in a match, what each player did in it and the MVP.
 type SaveMatchPlayersRequest struct {
 	Players     []MatchPlayerRequest `json:"players" binding:"required,max=100,dive"`
-	MVPPlayerID *uint64              `json:"mvp_player_id"` // One of the players
+	MVPPlayerID *uint64              `json:"mvp_player_id"`                 // One of the players
+	UpdatedAt   time.Time            `json:"updated_at" binding:"required"` // The one of the match when its players were read
 }
 
 type MatchPlayerRequest struct {

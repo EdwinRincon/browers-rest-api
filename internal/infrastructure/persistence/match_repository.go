@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
 	"github.com/EdwinRincon/browersfc-api/domain"
@@ -68,15 +69,24 @@ func (mr *MatchRepositoryImpl) GetPaginatedMatches(ctx context.Context, filter d
 	return mr.mapper.ModelListToDomain(matches), total, err
 }
 
+// whereUnchanged finds a match only if nobody has changed it since it was read
+const whereUnchanged = "id = ? AND updated_at = ?"
+
 // UpdateMatch updates an existing match, except its MVP
 func (mr *MatchRepositoryImpl) UpdateMatch(ctx context.Context, id uint64, match *domain.Match) error {
-	err := mr.db.WithContext(ctx).
+	result := mr.db.WithContext(ctx).
 		Model(&model.Match{}).
-		Where(whereID, id).
+		Where(whereUnchanged, id, match.UpdatedAt).
 		Select("*").
 		Omit("id", "created_at", "mvp_player_id").
-		Updates(mr.mapper.DomainToModel(match)).Error
-	return translateWriteError(err)
+		Updates(mr.mapper.DomainToModel(match))
+	if result.Error != nil {
+		return translateWriteError(result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return domain.ErrMatchChanged
+	}
+	return nil
 }
 
 func (mr *MatchRepositoryImpl) DeleteMatch(ctx context.Context, id uint64) error {
@@ -103,7 +113,7 @@ func (mr *MatchRepositoryImpl) GetMatchPlayers(ctx context.Context, matchID uint
 }
 
 // SaveMatchPlayers replaces the players and the MVP of a match in one transaction
-func (mr *MatchRepositoryImpl) SaveMatchPlayers(ctx context.Context, matchID uint64, players []domain.MatchPlayer, mvpPlayerID *uint64) error {
+func (mr *MatchRepositoryImpl) SaveMatchPlayers(ctx context.Context, matchID uint64, players []domain.MatchPlayer, mvpPlayerID *uint64, readAt time.Time) error {
 	rows := make([]*model.MatchPlayer, len(players))
 	for i := range players {
 		rows[i] = mr.playerMapper.DomainToModel(&players[i])
@@ -112,8 +122,8 @@ func (mr *MatchRepositoryImpl) SaveMatchPlayers(ctx context.Context, matchID uin
 
 	err := mr.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// This update goes first because it locks the match, so that two saves do not mix
-		err := tx.Model(&model.Match{}).Where(whereID, matchID).Update("mvp_player_id", mvpPlayerID).Error
-		if err != nil {
+		unchanged := tx.Model(&model.Match{}).Where(whereUnchanged, matchID, readAt)
+		if err := updateOne(unchanged, map[string]any{"mvp_player_id": mvpPlayerID}, domain.ErrMatchChanged); err != nil {
 			return err
 		}
 		if err := tx.Where("match_id = ?", matchID).Delete(&model.MatchPlayer{}).Error; err != nil {

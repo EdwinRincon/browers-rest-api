@@ -45,11 +45,18 @@ func (r *LiveMatchRepository) FinishMatch(ctx context.Context, matchID uint64) e
 	return updateOne(inPlay, map[string]any{"status": "completed"}, domain.ErrMatchNotInPlay)
 }
 
-func (r *LiveMatchRepository) AddGoal(ctx context.Context, goal *domain.Goal) error {
+func (r *LiveMatchRepository) AddGoal(ctx context.Context, goal *domain.Goal, lastGoalID uint64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		match, err := lockInPlay(tx, goal.MatchID)
 		if err != nil {
 			return err
+		}
+		last, err := lastGoal(tx, goal.MatchID)
+		if err != nil {
+			return err
+		}
+		if last.ID != lastGoalID {
+			return domain.ErrScoreChanged
 		}
 		if err := changeScore(tx, match, goal.TeamID, 1); err != nil {
 			return err
@@ -66,19 +73,18 @@ func (r *LiveMatchRepository) AddGoal(ctx context.Context, goal *domain.Goal) er
 	})
 }
 
-func (r *LiveMatchRepository) UndoLastGoal(ctx context.Context, matchID uint64) error {
+func (r *LiveMatchRepository) UndoGoal(ctx context.Context, matchID, goalID uint64) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		match, err := lockInPlay(tx, matchID)
 		if err != nil {
 			return err
 		}
-		var last model.Goal
-		err = tx.Where(whereMatchID, matchID).Order("id DESC").First(&last).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return domain.ErrRecordNotFound
-		}
+		last, err := lastGoal(tx, matchID)
 		if err != nil {
-			return fmt.Errorf("find the last goal: %w", err)
+			return err
+		}
+		if last.ID == 0 || last.ID != goalID {
+			return domain.ErrScoreChanged
 		}
 
 		if err := changeScore(tx, match, last.TeamID, -1); err != nil {
@@ -92,7 +98,7 @@ func (r *LiveMatchRepository) UndoLastGoal(ctx context.Context, matchID uint64) 
 				return fmt.Errorf("remove the goal from the player: %w", err)
 			}
 		}
-		return tx.Delete(&last).Error
+		return tx.Delete(last).Error
 	})
 }
 
@@ -124,6 +130,15 @@ func lockInPlay(tx *gorm.DB, matchID uint64) (*model.Match, error) {
 		return nil, fmt.Errorf("lock the match: %w", err)
 	}
 	return &match, nil
+}
+
+// lastGoal returns an empty goal when the match has none.
+func lastGoal(tx *gorm.DB, matchID uint64) (*model.Goal, error) {
+	var goal model.Goal
+	if err := tx.Where(whereMatchID, matchID).Order("id DESC").Limit(1).Find(&goal).Error; err != nil {
+		return nil, fmt.Errorf("find the last goal: %w", err)
+	}
+	return &goal, nil
 }
 
 func changeScore(tx *gorm.DB, match *model.Match, teamID uint64, change int) error {

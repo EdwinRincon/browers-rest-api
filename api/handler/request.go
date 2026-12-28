@@ -110,6 +110,10 @@ func domainError(err error, resource string) *helper.AppError {
 		return helper.NewRuleConflictError(helper.ReasonMatchNotPending, "The match has already been played or was cancelled")
 	case errors.Is(err, domain.ErrMatchNotInPlay):
 		return helper.NewRuleConflictError(helper.ReasonMatchNotInPlay, "The match is not in play")
+	case errors.Is(err, domain.ErrMatchChanged):
+		return helper.NewRuleConflictError(helper.ReasonMatchChanged, "The match has changed since it was read")
+	case errors.Is(err, domain.ErrScoreChanged):
+		return helper.NewRuleConflictError(helper.ReasonScoreChanged, "The goals have changed since they were read")
 	case errors.Is(err, domain.ErrPlayerNotInMatch):
 		return helper.NewRuleConflictError(helper.ReasonPlayerNotInMatch, "The player is not in the lineup of the match")
 	default:

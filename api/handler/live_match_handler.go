@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -38,6 +39,7 @@ func NewLiveMatchHandler(service *service.LiveMatchDomainService) *LiveMatchHand
 // @Summary Get the goals of a match
 // @Description Retrieve the goals noted during a match of the club, in the order they were scored.
 // @Tags live
+// @ID getGoals
 // @Produce json
 // @Param id path int true "Match ID"
 // @Success 200 {object} helper.AppSuccess{data=[]dto.GoalResponse}
@@ -63,6 +65,7 @@ func (h *LiveMatchHandler) GetGoals(c *gin.Context) {
 // @Summary Follow a match
 // @Description Server-sent events with the state of the match: one at the beginning and one with each change.
 // @Tags live
+// @ID stream
 // @Produce text/event-stream
 // @Param id path int true "Match ID"
 // @Success 200 {object} dto.LiveMatchResponse
@@ -147,8 +150,11 @@ func (s *eventStream) write(text string) bool {
 // @Summary Start a match
 // @Description Put a match of the club in play, at 0-0, and notify the followers.
 // @Tags live
+// @ID startMatch
 // @Param id path int true "Match ID"
 // @Success 204 "No Content"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Match not found"
 // @Failure 409 {object} helper.AppError "The match was already played or the club does not play it"
 // @Router /admin/matches/{id}/start [post]
@@ -161,8 +167,11 @@ func (h *LiveMatchHandler) StartMatch(c *gin.Context) {
 // @Summary Finish a match
 // @Description End a match in play and notify the followers.
 // @Tags live
+// @ID finishMatch
 // @Param id path int true "Match ID"
 // @Success 204 "No Content"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Match not found"
 // @Failure 409 {object} helper.AppError "The match is not in play"
 // @Router /admin/matches/{id}/finish [post]
@@ -175,13 +184,16 @@ func (h *LiveMatchHandler) FinishMatch(c *gin.Context) {
 // @Summary Add a goal
 // @Description Add a goal to a match in play, to its score and to the data of the scorer, and notify the followers.
 // @Tags live
+// @ID addGoal
 // @Accept json
 // @Param id path int true "Match ID"
 // @Param goal body dto.AddGoalRequest true "Team and scorer"
 // @Success 204 "No Content"
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
 // @Failure 404 {object} helper.AppError "Match not found"
-// @Failure 409 {object} helper.AppError "The match is not in play or the player is not in the lineup"
+// @Failure 409 {object} helper.AppError "The match is not in play, the player is not in the lineup or there are newer goals"
 // @Router /admin/matches/{id}/goals [post]
 // @Security BearerAuth
 func (h *LiveMatchHandler) AddGoal(c *gin.Context) {
@@ -191,22 +203,33 @@ func (h *LiveMatchHandler) AddGoal(c *gin.Context) {
 		return
 	}
 	h.change(c, func(ctx context.Context, id uint64) error {
-		return h.service.AddGoal(ctx, id, request.TeamID, request.PlayerID)
+		return h.service.AddGoal(ctx, id, request.TeamID, request.PlayerID, request.LastGoalID)
 	})
 }
 
-// UndoLastGoal godoc
+// UndoGoal godoc
 // @Summary Undo the last goal
 // @Description Remove the last goal of a match in play and send the correct score to the followers.
 // @Tags live
+// @ID undoGoal
 // @Param id path int true "Match ID"
+// @Param goal_id path int true "ID of the last goal"
 // @Success 204 "No Content"
-// @Failure 404 {object} helper.AppError "The match does not exist or has no goals"
-// @Failure 409 {object} helper.AppError "The match is not in play"
-// @Router /admin/matches/{id}/goals/last [delete]
+// @Failure 401 {object} helper.AppError "No valid session"
+// @Failure 403 {object} helper.AppError "Only for administrators"
+// @Failure 404 {object} helper.AppError "Match not found"
+// @Failure 409 {object} helper.AppError "The match is not in play or it is not the last goal"
+// @Router /admin/matches/{id}/goals/{goal_id} [delete]
 // @Security BearerAuth
-func (h *LiveMatchHandler) UndoLastGoal(c *gin.Context) {
-	h.change(c, h.service.UndoLastGoal)
+func (h *LiveMatchHandler) UndoGoal(c *gin.Context) {
+	goalID, err := strconv.ParseUint(c.Param("goal_id"), 10, idBits)
+	if err != nil {
+		helper.WriteErrorResponse(c, helper.NewBadRequestError("goal_id", "Invalid goal ID"))
+		return
+	}
+	h.change(c, func(ctx context.Context, id uint64) error {
+		return h.service.UndoGoal(ctx, id, goalID)
+	})
 }
 
 func (h *LiveMatchHandler) change(c *gin.Context, change func(ctx context.Context, matchID uint64) error) {

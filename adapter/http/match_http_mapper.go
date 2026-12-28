@@ -36,6 +36,7 @@ func (m *MatchHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateMatchRequest, existin
 	}
 
 	match := *existing // Create a copy
+	match.UpdatedAt = dto.UpdatedAt
 
 	if dto.Status != nil {
 		match.Status = *dto.Status

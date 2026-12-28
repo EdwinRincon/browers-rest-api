@@ -70,8 +70,8 @@ func (s *LiveMatchDomainService) Finish(ctx context.Context, matchID uint64) err
 	return nil
 }
 
-// AddGoal notes a goal. Only the goals of the club can have a scorer, from its lineup.
-func (s *LiveMatchDomainService) AddGoal(ctx context.Context, matchID, teamID uint64, playerID *uint64) error {
+// AddGoal notes a goal after the last one that the administrator has seen, zero if none. Only the goals of the club can have a scorer, from its lineup.
+func (s *LiveMatchDomainService) AddGoal(ctx context.Context, matchID, teamID uint64, playerID *uint64, lastGoalID uint64) error {
 	match, err := s.clubMatch(ctx, matchID)
 	if err != nil {
 		return err
@@ -80,18 +80,19 @@ func (s *LiveMatchDomainService) AddGoal(ctx context.Context, matchID, teamID ui
 		return domain.ErrInvalidData
 	}
 	goal := &domain.Goal{MatchID: matchID, TeamID: teamID, PlayerID: playerID, ScoredAt: time.Now()}
-	if err := s.live.AddGoal(ctx, goal); err != nil {
+	if err := s.live.AddGoal(ctx, goal, lastGoalID); err != nil {
 		return err
 	}
 	s.announce(ctx, matchID, domain.NoticeGoal)
 	return nil
 }
 
-func (s *LiveMatchDomainService) UndoLastGoal(ctx context.Context, matchID uint64) error {
+// UndoGoal removes the last goal, which must be the given one.
+func (s *LiveMatchDomainService) UndoGoal(ctx context.Context, matchID, goalID uint64) error {
 	if _, err := s.clubMatch(ctx, matchID); err != nil {
 		return err
 	}
-	if err := s.live.UndoLastGoal(ctx, matchID); err != nil {
+	if err := s.live.UndoGoal(ctx, matchID, goalID); err != nil {
 		return err
 	}
 	s.announce(ctx, matchID, domain.NoticeCorrection)

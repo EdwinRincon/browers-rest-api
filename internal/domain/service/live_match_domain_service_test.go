@@ -18,7 +18,7 @@ type liveStore struct {
 
 func (s *liveStore) StartMatch(context.Context, uint64) error  { return nil }
 func (s *liveStore) FinishMatch(context.Context, uint64) error { return nil }
-func (s *liveStore) AddGoal(_ context.Context, goal *domain.Goal) error {
+func (s *liveStore) AddGoal(_ context.Context, goal *domain.Goal, _ uint64) error {
 	added := *goal
 	if goal.PlayerID != nil {
 		added.Player = &domain.Player{ID: *goal.PlayerID, NickName: "Nine"}
@@ -26,7 +26,7 @@ func (s *liveStore) AddGoal(_ context.Context, goal *domain.Goal) error {
 	s.goals = append(s.goals, added)
 	return nil
 }
-func (s *liveStore) UndoLastGoal(context.Context, uint64) error {
+func (s *liveStore) UndoGoal(context.Context, uint64, uint64) error {
 	s.goals = s.goals[:len(s.goals)-1]
 	return nil
 }
@@ -56,9 +56,9 @@ func TestLiveMatchTellsItsFollowers(t *testing.T) {
 			goals  int
 		}{
 			{func() error { return live.Start(ctx, 1) }, domain.NoticeStart, "", 0},
-			{func() error { return live.AddGoal(ctx, 1, 1, &scorer) }, domain.NoticeGoal, "Nine", 1},
-			{func() error { return live.AddGoal(ctx, 1, 2, nil) }, domain.NoticeGoal, "", 2},
-			{func() error { return live.UndoLastGoal(ctx, 1) }, domain.NoticeCorrection, "", 1},
+			{func() error { return live.AddGoal(ctx, 1, 1, &scorer, 0) }, domain.NoticeGoal, "Nine", 1},
+			{func() error { return live.AddGoal(ctx, 1, 2, nil, 1) }, domain.NoticeGoal, "", 2},
+			{func() error { return live.UndoGoal(ctx, 1, 2) }, domain.NoticeCorrection, "", 1},
 			{func() error { return live.Finish(ctx, 1) }, domain.NoticeEnd, "", 1},
 		}
 		for i, step := range steps {
@@ -89,10 +89,10 @@ func TestLiveMatchRules(t *testing.T) {
 	}{
 		"missing match":           {live.Start(ctx, 2), domain.ErrRecordNotFound},
 		"match between rivals":    {live.Start(ctx, 3), domain.ErrNotClubMatch},
-		"goal of another team":    {live.AddGoal(ctx, 1, 7, nil), domain.ErrInvalidData},
-		"rival goal with scorer":  {live.AddGoal(ctx, 1, 2, &player), domain.ErrInvalidData},
+		"goal of another team":    {live.AddGoal(ctx, 1, 7, nil, 0), domain.ErrInvalidData},
+		"rival goal with scorer":  {live.AddGoal(ctx, 1, 2, &player, 0), domain.ErrInvalidData},
 		"finish a missing match":  {live.Finish(ctx, 2), domain.ErrRecordNotFound},
-		"undo in a missing match": {live.UndoLastGoal(ctx, 2), domain.ErrRecordNotFound},
+		"undo in a missing match": {live.UndoGoal(ctx, 2, 1), domain.ErrRecordNotFound},
 	} {
 		if !errors.Is(tt.err, tt.want) {
 			t.Errorf("%s: error = %v, want %v", name, tt.err, tt.want)

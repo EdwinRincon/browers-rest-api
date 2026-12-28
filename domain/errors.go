@@ -22,6 +22,8 @@ var (
 	ErrLastAdmin           = errors.New("cannot remove the last administrator")
 	ErrMatchNotPending     = errors.New("the match is not waiting to be played")
 	ErrMatchNotInPlay      = errors.New("the match is not in play")
+	ErrMatchChanged        = errors.New("the match has changed since it was read")
+	ErrScoreChanged        = errors.New("the goals have changed since they were read")
 	ErrPlayerNotInMatch    = errors.New("the player is not in the lineup")
 
 	ErrNotificationsDisabled = errors.New("notifications are not configured")
