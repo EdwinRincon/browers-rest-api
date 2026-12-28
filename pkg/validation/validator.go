@@ -201,6 +201,9 @@ var messageRegistry = map[string]messageFunc{
 	"url": func(_ validator.FieldError) string {
 		return "Invalid URL format"
 	},
+	"http_url": func(_ validator.FieldError) string {
+		return "Must be an http or https URL"
+	},
 	"safe_url": func(_ validator.FieldError) string {
 		return "Invalid or unsafe URL"
 	},

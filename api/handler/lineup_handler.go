@@ -215,6 +215,10 @@ func (h *LineupHandler) GetPaginatedLineups(c *gin.Context) {
 	sort := c.DefaultQuery("sort", "id")
 	order := c.DefaultQuery("order", "asc")
 
+	if pageSize < 1 || pageSize > 200 {
+		pageSize = 10
+	}
+
 	lineups, total, err := h.LineupDomainService.GetPaginatedLineups(c.Request.Context(), sort, order, page, pageSize)
 	if err != nil {
 		if err == domain.ErrInvalidPaginationParams {

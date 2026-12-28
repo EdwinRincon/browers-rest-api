@@ -9,7 +9,7 @@ type CreateTeamRequest struct {
 	ShortName      string  `json:"short_name" binding:"required,max=5"`
 	PrimaryColor   string  `json:"primary_color" binding:"required,max=10"`
 	SecondaryColor string  `json:"secondary_color" binding:"required,max=10"`
-	Shield         string  `json:"shield" binding:"required,url"`
+	Shield         string  `json:"shield" binding:"required,http_url"`
 	NextMatchID    *uint64 `json:"next_match_id,omitempty"`
 }
 
@@ -18,7 +18,7 @@ type UpdateTeamRequest struct {
 	ShortName      *string `json:"short_name,omitempty" binding:"omitempty,max=5"`
 	PrimaryColor   *string `json:"primary_color,omitempty" binding:"omitempty,max=10"`
 	SecondaryColor *string `json:"secondary_color,omitempty" binding:"omitempty,max=10"`
-	Shield         *string `json:"shield,omitempty" binding:"omitempty,url"`
+	Shield         *string `json:"shield,omitempty" binding:"omitempty,http_url"`
 	NextMatchID    *uint64 `json:"next_match_id,omitempty"`
 }
 
