@@ -75,7 +75,7 @@ This project follows **Hexagonal Architecture** (Ports and Adapters) and clean c
 
 Make sure you have the following installed:
 
-- **Go** 1.26 or later
+- **Go** 1.27 or later
 - **PostgreSQL** 15+
 - **Docker** and **Docker Compose** (optional, for containerized deployment)
 - **Git**
