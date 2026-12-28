@@ -6,12 +6,11 @@ import (
 	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/domain"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
-
-const errClearCurrentSeasonFlag = "failed to clear current season flag: %w"
 
 type SeasonRepositoryImpl struct {
 	db     *gorm.DB
@@ -29,29 +28,49 @@ func (sr *SeasonRepositoryImpl) CreateSeason(ctx context.Context, season *domain
 	// Convert domain to model for persistence
 	modelSeason := sr.mapper.DomainToModel(season)
 
-	// If this season is set as current, make sure no other season is current
-	if modelSeason.IsCurrent {
-		if err := sr.clearCurrentSeasons(ctx); err != nil {
-			return fmt.Errorf(errClearCurrentSeasonFlag, err)
+	err := sr.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// If this season is set as current, make sure no other season is current
+		if modelSeason.IsCurrent {
+			if err := clearCurrentSeasons(tx); err != nil {
+				return err
+			}
 		}
+		if err := tx.Create(modelSeason).Error; err != nil {
+			return fmt.Errorf("failed to create season: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
 
-	return sr.db.WithContext(ctx).Create(modelSeason).Error
+	*season = *sr.mapper.ModelToDomain(modelSeason)
+	return nil
 }
 
-// clearCurrentSeasons sets IsCurrent=false for all seasons
-func (sr *SeasonRepositoryImpl) clearCurrentSeasons(ctx context.Context) error {
-	return sr.db.WithContext(ctx).Model(&model.Season{}).Where("is_current = ?", true).Update("is_current", false).Error
+// clearCurrentSeasons sets IsCurrent=false for all seasons. It must run in a
+// transaction: it first locks every season row, in a fixed order, so concurrent
+// changes of the current season run one after another.
+func clearCurrentSeasons(tx *gorm.DB) error {
+	var ids []uint64
+	err := tx.Model(&model.Season{}).
+		Clauses(clause.Locking{Strength: clause.LockingStrengthUpdate}).
+		Order("id").
+		Pluck("id", &ids).Error
+	if err != nil {
+		return fmt.Errorf("failed to lock seasons: %w", err)
+	}
+
+	err = tx.Model(&model.Season{}).Where("is_current = ?", true).Update("is_current", false).Error
+	if err != nil {
+		return fmt.Errorf("failed to clear current season flag: %w", err)
+	}
+	return nil
 }
 
 func (sr *SeasonRepositoryImpl) GetSeasonByID(ctx context.Context, id uint64) (*domain.Season, error) {
 	var season model.Season
 	result := sr.db.WithContext(ctx).
-		Preload("Matches").
-		Preload("Articles").
-		Preload("TeamStats").
-		Preload("PlayerTeams").
-		Preload("PlayerStats").
 		Where(whereID, id).
 		First(&season)
 
@@ -146,18 +165,18 @@ func (sr *SeasonRepositoryImpl) UpdateSeason(ctx context.Context, id uint64, sea
 	// Convert domain to model for persistence
 	modelSeason := sr.mapper.DomainToModel(season)
 
-	// If this season is being set as current, clear current flag from other seasons
-	if modelSeason.IsCurrent {
-		if err := sr.clearCurrentSeasons(ctx); err != nil {
-			return fmt.Errorf(errClearCurrentSeasonFlag, err)
+	return sr.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// If this season is being set as current, clear current flag from other seasons
+		if modelSeason.IsCurrent {
+			if err := clearCurrentSeasons(tx); err != nil {
+				return err
+			}
 		}
-	}
-
-	return sr.db.WithContext(ctx).
-		Model(&model.Season{}).
-		Where(whereID, id).
-		Select("*").
-		Updates(modelSeason).Error
+		return tx.Model(&model.Season{}).
+			Where(whereID, id).
+			Select("*").
+			Updates(modelSeason).Error
+	})
 }
 
 func (sr *SeasonRepositoryImpl) DeleteSeason(ctx context.Context, id uint64) error {
@@ -165,24 +184,20 @@ func (sr *SeasonRepositoryImpl) DeleteSeason(ctx context.Context, id uint64) err
 }
 
 func (sr *SeasonRepositoryImpl) SetCurrentSeason(ctx context.Context, id uint64) error {
-	// First, clear current flag from all seasons
-	if err := sr.clearCurrentSeasons(ctx); err != nil {
-		return fmt.Errorf("failed to clear current season flag: %w", err)
-	}
+	return sr.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := clearCurrentSeasons(tx); err != nil {
+			return err
+		}
 
-	// Then set the specified season as current
-	result := sr.db.WithContext(ctx).
-		Model(&model.Season{}).
-		Where(whereID, id).
-		Update("is_current", true)
-
-	if result.Error != nil {
-		return fmt.Errorf("failed to set current season: %w", result.Error)
-	}
-
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("season with id %d not found", id)
-	}
-
-	return nil
+		result := tx.Model(&model.Season{}).
+			Where(whereID, id).
+			Update("is_current", true)
+		if result.Error != nil {
+			return fmt.Errorf("failed to set current season: %w", result.Error)
+		}
+		if result.RowsAffected == 0 {
+			return fmt.Errorf("season with id %d not found", id)
+		}
+		return nil
+	})
 }
