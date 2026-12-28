@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -22,6 +23,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
+)
+
+const (
+	oauthStateCookie    = "oauth_state"
+	oauthVerifierCookie = "oauth_verifier"
+	oauthCookieMaxAge   = 10 * 60 // seconds
+
+	// oauthCallbackTimeout must stay below the HTTP server's WriteTimeout (10s),
+	// or the connection closes before the callback can respond.
+	oauthCallbackTimeout = 8 * time.Second
 )
 
 // UserHandler handles user-related HTTP requests.
@@ -65,15 +76,15 @@ func NewUserHandler(authService *domainservice.AuthenticationDomainService, user
 
 // setAuthenticationCookie generates a JWT token and sets it as a secure HTTP-only cookie.
 // This is used for OAuth callbacks where we only need to set the cookie without sending a JSON response.
-func (h *UserHandler) setAuthenticationCookie(c *gin.Context, user *domain.User) {
-	jwtToken, err := h.AuthenticationDomainService.GenerateToken(c.Request.Context(), user)
+func (h *UserHandler) setAuthenticationCookie(ctx context.Context, c *gin.Context, user *domain.User) error {
+	jwtToken, err := h.AuthenticationDomainService.GenerateToken(ctx, user)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
-		return
+		return fmt.Errorf("generate access token: %w", err)
 	}
 
 	// Set secure HTTP-only cookie for session management
 	security.SetSecureCookie(c, "token", jwtToken, int(time.Hour/time.Second))
+	return nil
 }
 
 // fetchGoogleUserInfo retrieves user information from Google using the provided OAuth2 token.
@@ -103,18 +114,11 @@ func (h *UserHandler) fetchGoogleUserInfo(ctx context.Context, token *oauth2.Tok
 }
 
 // exchangeCodeForToken exchanges the authorization code for an OAuth2 token.
-func (h *UserHandler) exchangeCodeForToken(c *gin.Context) (*oauth2.Token, error) {
-	code := c.Query("code")
-	pkceParams := c.MustGet("pkce_params").(*config.PKCEParams)
-
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
-	defer cancel()
-
+func (h *UserHandler) exchangeCodeForToken(ctx context.Context, code, verifier string) (*oauth2.Token, error) {
 	token, err := config.OAuthConfig.Exchange(ctx, code,
-		oauth2.SetAuthURLParam("code_verifier", pkceParams.Verifier))
+		oauth2.SetAuthURLParam("code_verifier", verifier))
 	if err != nil {
-		logger.Error(c, "code exchange failed", "error", err)
-		return nil, err
+		return nil, fmt.Errorf("exchange authorization code: %w", err)
 	}
 
 	if !token.Valid() {
@@ -124,43 +128,38 @@ func (h *UserHandler) exchangeCodeForToken(c *gin.Context) (*oauth2.Token, error
 	return token, nil
 }
 
-// validateOAuthState validates the OAuth state parameter and retrieves PKCE parameters.
-func (h *UserHandler) validateOAuthState(c *gin.Context) bool {
+// validateOAuthState validates the OAuth state parameter and returns the PKCE verifier.
+// It clears both login cookies, so each login attempt can be completed only once.
+func (h *UserHandler) validateOAuthState(c *gin.Context) (string, error) {
 	state := c.Query("state")
-	storedState, _ := c.Cookie("oauth_state")
-
-	logger.Info(c, "OAuth state validation", "query_state", state, "cookie_state", storedState)
-
+	storedState, _ := c.Cookie(oauthStateCookie)
 	if state == "" || state != storedState {
-		helper.WriteErrorResponse(c, helper.NewUnauthorizedError("Invalid OAuth state"))
-		return false
+		return "", errors.New("OAuth state does not match")
 	}
 
-	pkceParams, ok := config.GetAndDeletePKCE(state)
-	if !ok {
-		helper.WriteErrorResponse(c, helper.NewUnauthorizedError("Invalid request"))
-		return false
+	verifier, _ := c.Cookie(oauthVerifierCookie)
+	if verifier == "" {
+		return "", errors.New("missing PKCE verifier")
 	}
 
-	// Clear the state cookie immediately after successful validation
-	//TODO: modify the cookie to be secure and HttpOnly when in production
-	c.SetCookie("oauth_state", "", -1, "/", "", false, true)
-	c.Set("pkce_params", pkceParams)
-	return true
+	security.SetSecureCookie(c, oauthStateCookie, "", -1)
+	security.SetSecureCookie(c, oauthVerifierCookie, "", -1)
+	return verifier, nil
 }
 
 // performGoogleOAuth orchestrates the OAuth flow: state validation, token exchange, and user info retrieval.
-func (h *UserHandler) performGoogleOAuth(c *gin.Context) (*GoogleUserInfo, error) {
-	if !h.validateOAuthState(c) {
-		return nil, errors.New("invalid OAuth state")
-	}
-
-	token, err := h.exchangeCodeForToken(c)
+func (h *UserHandler) performGoogleOAuth(ctx context.Context, c *gin.Context) (*GoogleUserInfo, error) {
+	verifier, err := h.validateOAuthState(c)
 	if err != nil {
 		return nil, err
 	}
 
-	return h.fetchGoogleUserInfo(c.Request.Context(), token)
+	token, err := h.exchangeCodeForToken(ctx, c.Query("code"), verifier)
+	if err != nil {
+		return nil, err
+	}
+
+	return h.fetchGoogleUserInfo(ctx, token)
 }
 
 // GoogleCallback godoc
@@ -173,15 +172,17 @@ func (h *UserHandler) performGoogleOAuth(c *gin.Context) (*GoogleUserInfo, error
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /users/auth/google/callback [get]
 func (h *UserHandler) GoogleCallback(c *gin.Context) {
-	googleUser, err := h.performGoogleOAuth(c)
+	// One deadline covers the Google and database calls
+	ctx, cancel := context.WithTimeout(c.Request.Context(), oauthCallbackTimeout)
+	defer cancel()
+
+	googleUser, err := h.performGoogleOAuth(ctx, c)
 	if err != nil {
+		logger.Warn(c, "Google authentication failed", "error", err)
 		helper.WriteErrorResponse(c, helper.NewUnauthorizedError("Authentication failed"))
 		return
 	}
 
-	// Wrap context with timeout for DB/service calls
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
-	defer cancel()
 	user, err := h.UserDomainService.GetUserByUsername(ctx, googleUser.Email)
 	if err != nil && !errors.Is(err, domain.ErrRecordNotFound) {
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
@@ -228,7 +229,10 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 	}
 
 	// Set authentication cookie and redirect to Angular app
-	h.setAuthenticationCookie(c, user)
+	if err := h.setAuthenticationCookie(ctx, c, user); err != nil {
+		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		return
+	}
 
 	// Redirect to Angular app after successful authentication
 	// The cookie is already set, so Angular will detect the authenticated state
@@ -316,9 +320,8 @@ func (h *UserHandler) LoginWithGoogle(c *gin.Context) {
 		return
 	}
 
-	config.StorePKCE(state, pkceParams)
-
-	security.SetSecureCookie(c, "oauth_state", state, int(10*time.Minute/time.Second))
+	security.SetSecureCookie(c, oauthStateCookie, state, oauthCookieMaxAge)
+	security.SetSecureCookie(c, oauthVerifierCookie, pkceParams.Verifier, oauthCookieMaxAge)
 	opts := []oauth2.AuthCodeOption{
 		oauth2.SetAuthURLParam("code_challenge", pkceParams.Challenge),
 		oauth2.SetAuthURLParam("code_challenge_method", "S256"),

@@ -6,16 +6,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"os"
-	"sync"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
 
-var (
-	OAuthConfig *oauth2.Config
-	pkceStore   sync.Map // Thread-safe map for storing PKCE verifiers
-)
+var OAuthConfig *oauth2.Config
 
 type PKCEParams struct {
 	Verifier  string
@@ -67,17 +63,6 @@ func GeneratePKCE() (*PKCEParams, error) {
 		Verifier:  verifier,
 		Challenge: challenge,
 	}, nil
-}
-
-func StorePKCE(state string, params *PKCEParams) {
-	pkceStore.Store(state, params)
-}
-
-func GetAndDeletePKCE(state string) (*PKCEParams, bool) {
-	if value, ok := pkceStore.LoadAndDelete(state); ok {
-		return value.(*PKCEParams), true
-	}
-	return nil, false
 }
 
 // generateRandomString creates a random string of specified length
