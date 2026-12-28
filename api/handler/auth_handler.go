@@ -19,7 +19,7 @@ import (
 
 const (
 	authTokenCookie = "token"
-	sessionMaxAge   = int(time.Hour / time.Second)
+	sessionMaxAge   = int(domain.SessionDuration / time.Second)
 	authTimeout     = 5 * time.Second
 )
 

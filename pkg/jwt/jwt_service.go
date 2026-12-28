@@ -8,10 +8,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const (
-	issuer        = "browersfc-api"
-	tokenLifetime = time.Hour
-)
+const issuer = "browersfc-api"
 
 // ErrInvalidToken is returned for any token that must not be accepted.
 var ErrInvalidToken = errors.New("invalid token")
@@ -26,13 +23,16 @@ type AppClaims struct {
 // JWTService signs and validates access tokens.
 type JWTService struct {
 	secretKey []byte
+	lifetime  time.Duration
 	parser    *jwt.Parser
 }
 
-// NewJWTService creates a JWTService that signs with the given key.
-func NewJWTService(secretKey []byte) *JWTService {
+// NewJWTService creates a JWTService that signs with the given key. Its tokens
+// expire after the given time.
+func NewJWTService(secretKey []byte, lifetime time.Duration) *JWTService {
 	return &JWTService{
 		secretKey: secretKey,
+		lifetime:  lifetime,
 		parser: jwt.NewParser(
 			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 			jwt.WithIssuer(issuer),
@@ -51,7 +51,7 @@ func (s *JWTService) GenerateToken(userID string, sessionVersion uint64) (string
 			Issuer:    issuer,
 			Subject:   userID,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(tokenLifetime)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(s.lifetime)),
 		},
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secretKey)

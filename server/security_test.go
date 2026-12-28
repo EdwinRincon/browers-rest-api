@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -149,6 +150,21 @@ func TestUserDataIsAdminOnly(t *testing.T) {
 	a.wantStatus(a.do(http.MethodGet, "/api/users", "", nil), http.StatusUnauthorized)
 	a.wantStatus(a.do(http.MethodGet, "/api/users", a.token(teamID), nil), http.StatusForbidden)
 	a.wantStatus(a.do(http.MethodGet, "/api/users", a.token(adminID), nil), http.StatusOK)
+}
+
+func TestSessionsLastTwoHours(t *testing.T) {
+	a := newApp(t)
+	payload, err := base64.RawURLEncoding.DecodeString(strings.Split(a.token(adminID), ".")[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var claims struct{ Iat, Exp int64 }
+	if err := json.Unmarshal(payload, &claims); err != nil {
+		t.Fatal(err)
+	}
+	if got := time.Duration(claims.Exp-claims.Iat) * time.Second; got != 2*time.Hour {
+		t.Errorf("a session lasts %s", got)
+	}
 }
 
 func TestOnlyAdministratorsRunTheMatches(t *testing.T) {

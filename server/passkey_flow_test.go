@@ -238,6 +238,9 @@ func (c *club) session(w *httptest.ResponseRecorder) string {
 	c.wantStatus(w, http.StatusNoContent)
 	for _, cookie := range w.Result().Cookies() {
 		if cookie.Name == "token" && cookie.Value != "" {
+			if cookie.MaxAge > 0 && time.Duration(cookie.MaxAge)*time.Second != domain.SessionDuration {
+				c.Errorf("the session cookie lasts %d seconds", cookie.MaxAge)
+			}
 			if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode && cookie.SameSite != http.SameSiteStrictMode {
 				c.Errorf("the session cookie is not protected: %+v", cookie)
 			}

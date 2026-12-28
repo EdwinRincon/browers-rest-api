@@ -15,7 +15,7 @@ type AuthenticationRepository struct {
 
 // NewAuthenticationRepository creates an AuthenticationRepository that signs with the given key.
 func NewAuthenticationRepository(jwtSecret []byte) *AuthenticationRepository {
-	return &AuthenticationRepository{jwtService: jwt.NewJWTService(jwtSecret)}
+	return &AuthenticationRepository{jwtService: jwt.NewJWTService(jwtSecret, domain.SessionDuration)}
 }
 
 // GenerateAccessToken creates a new JWT access token for the given user.
