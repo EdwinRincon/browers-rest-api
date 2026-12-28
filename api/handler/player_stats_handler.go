@@ -288,7 +288,18 @@ func (h *PlayerStatsHandler) UpdatePlayerStat(c *gin.Context) {
 		return
 	}
 
-	domainUpdate := h.PlayerStatsMapper.UpdateDTOToDomain(&updateRequest)
+	// Get the current player stat to apply partial updates
+	existingStat, err := h.PlayerStatsDomainService.GetPlayerStatByID(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, domain.ErrRecordNotFound) {
+			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgNotFound))
+		} else {
+			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		}
+		return
+	}
+
+	domainUpdate := h.PlayerStatsMapper.UpdateDTOToDomain(&updateRequest, existingStat)
 
 	playerStat, err := h.PlayerStatsDomainService.UpdatePlayerStat(c.Request.Context(), id, domainUpdate)
 	if err != nil {

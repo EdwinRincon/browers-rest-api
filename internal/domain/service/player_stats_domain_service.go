@@ -151,6 +151,7 @@ func (s *PlayerStatsDomainService) GetPaginatedPlayerStats(ctx context.Context, 
 	return s.playerStatsRepository.GetPaginatedPlayerStats(ctx, sort, order, page, pageSize)
 }
 
+// UpdatePlayerStat replaces a player stat with the given complete entity.
 func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint64, playerStat *domain.PlayerStat) (*domain.PlayerStat, error) {
 	// Get existing player stat
 	existingPlayerStat, err := s.playerStatsRepository.GetPlayerStatByID(ctx, id)
@@ -161,9 +162,10 @@ func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint
 		return nil, domain.ErrRecordNotFound
 	}
 
-	// Apply updates to existing player stat
-	if playerStat.TeamID != nil {
-		// Validate Team exists if provided
+	// Validate Team exists if it is being changed
+	teamChanged := playerStat.TeamID != nil &&
+		(existingPlayerStat.TeamID == nil || *playerStat.TeamID != *existingPlayerStat.TeamID)
+	if teamChanged {
 		team, err := s.teamRepository.GetTeamByID(ctx, *playerStat.TeamID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to check team: %w", err)
@@ -171,48 +173,17 @@ func (s *PlayerStatsDomainService) UpdatePlayerStat(ctx context.Context, id uint
 		if team == nil {
 			return nil, domain.ErrTeamNotFound
 		}
-		existingPlayerStat.TeamID = playerStat.TeamID
 	}
-	if playerStat.Goals != 0 {
-		existingPlayerStat.Goals = playerStat.Goals
-	}
-	if playerStat.Assists != 0 {
-		existingPlayerStat.Assists = playerStat.Assists
-	}
-	if playerStat.Saves != 0 {
-		existingPlayerStat.Saves = playerStat.Saves
-	}
-	if playerStat.YellowCards != 0 {
-		existingPlayerStat.YellowCards = playerStat.YellowCards
-	}
-	if playerStat.RedCards != 0 {
-		existingPlayerStat.RedCards = playerStat.RedCards
-	}
-	if playerStat.Rating != 0 {
-		existingPlayerStat.Rating = playerStat.Rating
-	}
-	if playerStat.MinutesPlayed != 0 {
-		existingPlayerStat.MinutesPlayed = playerStat.MinutesPlayed
-	}
-	if playerStat.Position != "" {
-		existingPlayerStat.Position = playerStat.Position
-	}
-	// Boolean fields need special handling
-	existingPlayerStat.IsStarting = playerStat.IsStarting
-	existingPlayerStat.IsMVP = playerStat.IsMVP
 
-	// Validate updated player stat
-	if !existingPlayerStat.IsValid() {
+	if !playerStat.IsValid() {
 		return nil, domain.ErrInvalidData
 	}
 
-	// Update the player stat
-	err = s.playerStatsRepository.UpdatePlayerStat(ctx, id, existingPlayerStat)
-	if err != nil {
+	if err := s.playerStatsRepository.UpdatePlayerStat(ctx, id, playerStat); err != nil {
 		return nil, fmt.Errorf("failed to update player stat: %w", err)
 	}
 
-	return existingPlayerStat, nil
+	return playerStat, nil
 }
 
 func (s *PlayerStatsDomainService) DeletePlayerStat(ctx context.Context, id uint64) error {

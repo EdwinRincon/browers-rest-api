@@ -35,13 +35,17 @@ func (m *PlayerStatsHTTPMapper) DTOToDomain(dto *dto.CreatePlayerStatRequest) *d
 	}
 }
 
-func (m *PlayerStatsHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerStatRequest) *domain.PlayerStat {
-	if dto == nil {
+// UpdateDTOToDomain applies the fields present in the request to a copy of the existing player stat.
+func (m *PlayerStatsHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerStatRequest, existing *domain.PlayerStat) *domain.PlayerStat {
+	if dto == nil || existing == nil {
 		return nil
 	}
 
-	stat := &domain.PlayerStat{}
+	stat := *existing // Create a copy
 
+	if dto.TeamID != nil {
+		stat.TeamID = dto.TeamID
+	}
 	if dto.Goals != nil {
 		stat.Goals = *dto.Goals
 	}
@@ -73,7 +77,7 @@ func (m *PlayerStatsHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerStatReque
 		stat.Position = *dto.Position
 	}
 
-	return stat
+	return &stat
 }
 
 func (m *PlayerStatsHTTPMapper) DomainToDTO(entity *domain.PlayerStat) *dto.PlayerStatResponse {
