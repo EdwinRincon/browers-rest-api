@@ -75,7 +75,7 @@ This project follows **Hexagonal Architecture** (Ports and Adapters) and clean c
 
 Make sure you have the following installed:
 
-- **Go** 1.23.0 or later
+- **Go** 1.26 or later
 - **PostgreSQL** 15+
 - **Docker** and **Docker Compose** (optional, for containerized deployment)
 - **Git**
@@ -91,11 +91,18 @@ cd browersfc-api
 
 ### 2. Set up environment variables
 
-Create a local `.env` file:
+Create a local `.env.development` file and set `OAUTH_CLIENT_ID` in it:
 
 ```bash
-cp .env.example .env
+cp .env.example .env.development
 ```
+
+| File | Used by | Purpose |
+|------|---------|---------|
+| `.env.development` | `go run ./cmd/browersfc` | Local development, with secrets in `secrets/dev/` |
+| `.env` | `docker compose up` | Production, with secrets in `secrets/` |
+
+A local run never reads `.env`. Variables that are already set in the shell take precedence over `.env.development`.
 
 See the [Environment Variables](#environment-variables) section for details.
 
@@ -107,23 +114,31 @@ go mod download
 
 ### 4. Configure secrets
 
-Create a `secrets/` directory and add the required files:
+Create a `secrets/dev/` directory and add the required files. Use `printf` rather than `echo`: a trailing newline becomes part of the OAuth client secret.
 
 ```bash
-mkdir -p secrets
-echo "your-jwt-secret" > secrets/jwt_secret.txt
-echo "your-oauth-client-secret" > secrets/oauth_client_secret.txt
-echo "postgresql://user:password@localhost:5432/browersfc" > secrets/db_url.txt
+mkdir -p secrets/dev
+printf '%s' 'your-long-random-jwt-secret' > secrets/dev/jwt_secret.txt
+printf '%s' 'your-oauth-client-secret' > secrets/dev/oauth_client_secret.txt
+printf '%s' 'postgresql://browersfc:browersfc@localhost:5433/browersfc?sslmode=disable' > secrets/dev/db_url.txt
 ```
 
-### 5. Run database migrations
+### 5. Generate the Swagger docs
 
-Migrations are applied automatically on startup. Make sure the database connection in `secrets/db_url.txt` is valid and reachable.
+`docs/` is not committed, and the application does not compile without it:
+
+```bash
+go install github.com/swaggo/swag/cmd/swag@latest
+swag init -g server/server.go --output docs
+```
 
 ### 6. Start the application
 
+Start the development database first. The schema is migrated automatically when the API starts.
+
 ```bash
-go run ./cmd/browersfc/main.go
+docker compose -f docker-compose.dev.yml up -d --wait
+go run ./cmd/browersfc
 ```
 
 The API will be available at `http://localhost:5050`.
@@ -135,7 +150,7 @@ The API will be available at `http://localhost:5050`.
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
 | `PORT` | string | `5050` | API server port |
-| `GIN_MODE` | string | `debug` | Gin mode (`debug` or `release`) |
+| `GIN_MODE` | string | - | Set to `debug` for local development. Any other value, or none, uses production security settings. The Docker image sets `release` |
 | `LOG_LEVEL` | string | `debug` in development / `info` in production | Log level (`DEBUG`, `INFO`, `WARN`, `ERROR`) |
 | `LOG_FORMAT` | string | `text` in development / `json` in production | Log output format |
 
@@ -155,10 +170,10 @@ postgresql://user:password@localhost:5432/browersfc
 
 | Variable | Type | Required | Description |
 |----------|------|----------|-------------|
-| `JWT_SECRET_FILE` | string | Yes | Path to the JWT signing secret file (minimum 32 characters) |
+| `JWT_SECRET_FILE` | string | Yes | Path to the JWT signing secret file (use at least 32 random characters) |
 | `OAUTH_CLIENT_ID` | string | Yes | Google OAuth2 client ID |
 | `OAUTH_CLIENT_SECRET_FILE` | string | Yes | Path to the Google OAuth2 client secret file |
-| `OAUTH_REDIRECT_URL` | string | Yes | OAuth2 callback URL, for example `http://localhost:3000/auth/google/callback` |
+| `OAUTH_REDIRECT_URL` | string | Yes | OAuth2 callback URL, for example `http://localhost:5050/api/users/auth/google/callback` |
 
 ### Security headers
 
@@ -167,7 +182,7 @@ Security headers are configured automatically based on the environment:
 - **Content-Security-Policy** - Restricts resource loading.
 - **X-Content-Type-Options** - Prevents MIME type sniffing.
 - **X-Frame-Options** - Protects against clickjacking.
-- **Strict-Transport-Security** - Enforced in production over HTTPS.
+- **Strict-Transport-Security** - Tells browsers to use HTTPS.
 
 ## Running the Application
 
@@ -175,10 +190,10 @@ Security headers are configured automatically based on the environment:
 
 ```bash
 # Standard run
-go run ./cmd/browersfc/main.go
+go run ./cmd/browersfc
 
 # Run with database seeding (development only)
-go run ./cmd/browersfc/main.go -seed
+go run ./cmd/browersfc -seed
 ```
 
 ### Hot reload
@@ -186,7 +201,7 @@ go run ./cmd/browersfc/main.go -seed
 Install `air` for live reload during development:
 
 ```bash
-go install github.com/cosmtrek/air@latest
+go install github.com/air-verse/air@latest
 air
 ```
 
@@ -208,14 +223,14 @@ GOOS=linux GOARCH=amd64 go build -o browersfc ./cmd/browersfc
 ### Docker Compose
 
 ```bash
-# Build and start all services
-docker-compose up -d
+# Build and start all services (generate the Swagger docs first)
+docker compose up -d --build
 
 # View logs
-docker-compose logs -f api
+docker compose logs -f api
 
 # Stop services
-docker-compose down
+docker compose down
 ```
 
 ### Multi-stage build
@@ -229,9 +244,10 @@ The `Dockerfile` uses a multi-stage build:
 
 | Service | Port | Description |
 |---------|------|-------------|
-| `api` | `5050` | BrowersFC REST API |
-| `nginx` | `80`, `443` | Reverse proxy |
-| `postgres` | `5432` | PostgreSQL database (if enabled) |
+| `api` | `5050` (internal) | BrowersFC REST API |
+| `nginx` | `80` | Reverse proxy |
+
+Compose does not start a database. Point `secrets/db_url.txt` at a PostgreSQL server the `api` container can reach.
 
 ### Docker secrets
 
@@ -269,7 +285,7 @@ To regenerate Swagger documentation:
 
 ```bash
 go install github.com/swaggo/swag/cmd/swag@latest
-swag init
+swag init -g server/server.go --output docs
 ```
 
 ### Base path
@@ -313,7 +329,10 @@ DELETE /api/admin/users/:id
 - `/api/seasons` - Season management
 - `/api/lineups` - Lineup management
 - `/api/articles` - News and articles
-- `/api/roles` - Role management
+- `/api/player-teams` - Player and team assignments
+- `/api/player-stats` - Player statistics
+- `/api/team-stats` - Team statistics
+- `/api/admin/roles` - Role management
 
 ## Database
 
@@ -324,15 +343,9 @@ DELETE /api/admin/users/:id
 
 ### Schema management
 
-Migrations run automatically on startup. Models in the `domain/` package include:
+The schema is managed by GORM AutoMigrate (`pkg/orm/orm.go`), which runs on startup. There are no versioned migration files, and AutoMigrate does not drop or rename columns. The GORM models are in `internal/infrastructure/persistence/model/`.
 
-- Embedded `gorm.Model` fields for IDs and timestamps
-- Performance-oriented indexes
-- Foreign key relationships
-
-### Soft deletes
-
-All entities support soft deletes through the `deleted_at` timestamp. Deleted records are excluded from normal queries.
+Deletes are permanent: the models do not use soft deletes.
 
 ### Connection string example
 
@@ -363,8 +376,8 @@ GRANT ALL PRIVILEGES ON DATABASE browersfc TO browersfc;
 
 - Issued after successful authentication
 - Signed using the secret from `JWT_SECRET_FILE`
-- Sent in the `Authorization: Bearer <token>` header
-- Contains user identity, roles, and expiration metadata
+- Read from the `token` cookie, or else the `Authorization: Bearer <token>` header
+- Contains the username, role and expiry (1 hour)
 - Validated on every protected route
 
 ### Authorization
@@ -373,19 +386,20 @@ Role-based access control (**RBAC**) is used throughout the API.
 
 | Role | Permissions |
 |------|-------------|
-| **Admin** | Full access to all endpoints |
-| **Coach** | Manage teams and players, create lineups |
-| **Player** | View own profile and matches |
-| **User** | Read-only access to public resources |
+| `admin` | Everything, including all `/api/admin` routes |
+| `player` | Non-admin routes |
+| `fan` | Non-admin routes (default for new users) |
+
+Some read endpoints are public; the rest require a valid token. See `api/router/`.
 
 ### Security headers
 
 ```text
-Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com
+Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; ...
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
-X-XSS-Protection: 1; mode=block
-Strict-Transport-Security: max-age=31536000; includeSubDomains
+Referrer-Policy: strict-origin-when-cross-origin
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 ```
 
 ### Input validation
@@ -423,7 +437,7 @@ browersfc-api/
 │   ├── oauth.go                      # OAuth2 setup
 │   └── security.go                   # Security configuration
 ├── docs/                             # Swagger/OpenAPI documentation
-├── domain/                           # Business logic and models
+├── domain/                           # Entities and repository interfaces
 │   ├── *_repository.go               # Repository interfaces (ports)
 │   └── *.go                          # Domain models
 ├── helper/                           # Utility functions
@@ -439,8 +453,10 @@ browersfc-api/
 │   └── validation/                   # Custom validators
 ├── server/                           # Server initialization
 ├── secrets/                          # Gitignored secret files
-├── .env                              # Gitignored environment variables
+├── .env                              # Gitignored production variables (Docker Compose)
+├── .env.development                  # Gitignored local development variables
 ├── docker-compose.yml                # Docker Compose configuration
+├── docker-compose.dev.yml            # Local development database
 ├── Dockerfile                        # Multi-stage Docker build
 ├── go.mod
 ├── go.sum
@@ -451,7 +467,7 @@ browersfc-api/
 
 **`domain/`**
 
-- Contains business models and repository interfaces.
+- Contains entities, repository interfaces and sentinel errors.
 - Has no direct dependency on frameworks.
 
 **`adapter/`**
@@ -483,8 +499,11 @@ browersfc-api/
 ### Run tests
 
 ```bash
-# Run all tests
+# Run all tests (repository tests are skipped without TEST_DATABASE_URL)
 go test ./...
+
+# Include the repository tests. They erase all data in this database!
+TEST_DATABASE_URL='postgres://postgres:test@localhost:5432/browersfc_test' go test ./...
 
 # Run tests with coverage
 go test -cover ./...
@@ -507,7 +526,7 @@ golangci-lint run
 ### Seed development data
 
 ```bash
-go run ./cmd/browersfc/main.go -seed
+go run ./cmd/browersfc -seed
 ```
 
 This command populates the database with sample:
