@@ -6,10 +6,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/EdwinRincon/browersfc-api/api/middleware"
 	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/pkg/logger"
-	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
@@ -92,24 +90,10 @@ func (l *ContextAwareGormLogger) Trace(ctx context.Context, begin time.Time, fc 
 	// Get SQL and rows affected
 	sql, rows := fc()
 
-	// Extract request ID from context if available
-	var requestID string
-	if ginCtx, ok := ctx.(*gin.Context); ok {
-		if id, exists := ginCtx.Get(middleware.RequestIDKey); exists {
-			if idStr, ok := id.(string); ok {
-				requestID = idStr
-			}
-		}
-	}
-
 	// Prepare log attributes
 	attrs := []interface{}{
 		"elapsed_ms", float64(elapsed.Nanoseconds()) / 1e6,
 		"rows", rows,
-	}
-
-	if requestID != "" {
-		attrs = append(attrs, "request_id", requestID)
 	}
 
 	switch {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
@@ -100,6 +101,15 @@ func GetLogger(ctx context.Context) *slog.Logger {
 	return defaultLogger
 }
 
+// requestIDContextKey is the key of the request ID in a standard context.
+type requestIDContextKey struct{}
+
+// WithRequestID returns a context that carries the request ID, for code that
+// receives a standard context instead of the Gin one.
+func WithRequestID(ctx context.Context, requestID string) context.Context {
+	return context.WithValue(ctx, requestIDContextKey{}, requestID)
+}
+
 // GetRequestID extracts the request ID from context
 func GetRequestID(ctx context.Context) (string, bool) {
 	// Check if it's a Gin context
@@ -113,19 +123,29 @@ func GetRequestID(ctx context.Context) (string, bool) {
 	}
 
 	// Check if it's in the context directly
-	if requestID, ok := ctx.Value(RequestIDKey).(string); ok {
+	if requestID, ok := ctx.Value(requestIDContextKey{}).(string); ok {
 		return requestID, true
 	}
 
 	return "", false
 }
 
+// redactQuery encodes query parameters with the OAuth credentials hidden.
+func redactQuery(query url.Values) string {
+	for _, key := range []string{"code", "state"} {
+		if query.Has(key) {
+			query.Set(key, "REDACTED")
+		}
+	}
+	return query.Encode()
+}
+
 // WithHTTPRequest enriches logger with HTTP request metadata from Gin context
 func WithHTTPRequest(l *slog.Logger, c *gin.Context, durationMs float64) *slog.Logger {
 	// Build full path with query parameters if present
 	path := c.Request.URL.Path
-	if raw := c.Request.URL.RawQuery; raw != "" {
-		path = path + "?" + raw
+	if c.Request.URL.RawQuery != "" {
+		path = path + "?" + redactQuery(c.Request.URL.Query())
 	}
 
 	// Add HTTP request metadata

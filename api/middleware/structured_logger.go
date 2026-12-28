@@ -70,6 +70,7 @@ func StructuredLogger() gin.HandlerFunc {
 
 		// Store in context and header for downstream services
 		c.Set(RequestIDKey, requestID)
+		c.Request = c.Request.WithContext(logger.WithRequestID(c.Request.Context(), requestID))
 		c.Header("X-Request-ID", requestID)
 
 		// Start timer
