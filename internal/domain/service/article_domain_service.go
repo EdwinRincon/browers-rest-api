@@ -23,12 +23,12 @@ func NewArticleDomainService(articleRepository domain.ArticleRepository, seasonR
 // CreateArticle creates a new article after validating the referenced season exists.
 func (s *ArticleDomainService) CreateArticle(ctx context.Context, article *domain.Article) error {
 	// Verify that the season exists
-	_, err := s.seasonRepository.GetSeasonByID(ctx, article.SeasonID)
+	season, err := s.seasonRepository.GetSeasonByID(ctx, article.SeasonID)
 	if err != nil {
-		if err == domain.ErrRecordNotFound {
-			return domain.ErrSeasonNotFound
-		}
 		return err
+	}
+	if season == nil {
+		return domain.ErrSeasonNotFound
 	}
 
 	return s.articleRepository.CreateArticle(ctx, article)
@@ -54,12 +54,12 @@ func (s *ArticleDomainService) GetPaginatedArticles(ctx context.Context, sort st
 // GetArticlesBySeasonID retrieves articles for a specific season after validating the season exists.
 func (s *ArticleDomainService) GetArticlesBySeasonID(ctx context.Context, seasonID uint64, sort string, order string, page int, pageSize int) ([]domain.Article, int64, error) {
 	// Verify that the season exists
-	_, err := s.seasonRepository.GetSeasonByID(ctx, seasonID)
+	season, err := s.seasonRepository.GetSeasonByID(ctx, seasonID)
 	if err != nil {
-		if err == domain.ErrRecordNotFound {
-			return nil, 0, domain.ErrSeasonNotFound
-		}
 		return nil, 0, err
+	}
+	if season == nil {
+		return nil, 0, domain.ErrSeasonNotFound
 	}
 
 	return s.articleRepository.GetArticlesBySeasonID(ctx, seasonID, sort, order, page, pageSize)
@@ -78,12 +78,12 @@ func (s *ArticleDomainService) UpdateArticle(ctx context.Context, articleID uint
 
 	// If updating season, verify it exists
 	if updatedArticle.SeasonID != 0 && updatedArticle.SeasonID != existingArticle.SeasonID {
-		_, err := s.seasonRepository.GetSeasonByID(ctx, updatedArticle.SeasonID)
+		season, err := s.seasonRepository.GetSeasonByID(ctx, updatedArticle.SeasonID)
 		if err != nil {
-			if err == domain.ErrRecordNotFound {
-				return nil, domain.ErrSeasonNotFound
-			}
 			return nil, err
+		}
+		if season == nil {
+			return nil, domain.ErrSeasonNotFound
 		}
 	}
 
