@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/domain"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
 )
 
@@ -187,12 +187,12 @@ func (r *PlayerTeamRepositoryImpl) checkExistingDates(query *gorm.DB, startDate 
 	// overlap detection
 	endDateValue := "9999-12-31"
 	if endDate != nil {
-		endDateValue = endDate.Format("2006-01-02 15:04:05")
+		endDateValue = endDate.UTC().Format("2006-01-02 15:04:05")
 	}
 
 	overlapQuery := query.Session(&gorm.Session{}).
 		Where("start_date <= ? AND COALESCE(end_date, '9999-12-31') >= ?",
-			endDateValue, startDate)
+			endDateValue, startDate.UTC())
 
 	err := overlapQuery.Select("1").Limit(1).Find(&exists).Error
 	if err != nil {

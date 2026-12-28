@@ -74,7 +74,7 @@ func (s *UserDomainService) GetPaginatedUsers(ctx context.Context, sort string, 
 }
 
 // UpdateUser updates an existing user after validating business rules.
-func (s *UserDomainService) UpdateUser(ctx context.Context, id string, updates *domain.User) (*domain.User, error) {
+func (s *UserDomainService) UpdateUser(ctx context.Context, id string, user *domain.User) (*domain.User, error) {
 	// Get existing user
 	existingUser, err := s.userRepository.GetUserByID(ctx, id)
 	if err != nil {
@@ -84,49 +84,26 @@ func (s *UserDomainService) UpdateUser(ctx context.Context, id string, updates *
 		return nil, domain.ErrRecordNotFound
 	}
 
-	// Apply updates to existing user
-	if updates.Name != "" {
-		existingUser.Name = updates.Name
-	}
-	if updates.LastName != "" {
-		existingUser.LastName = updates.LastName
-	}
-	if updates.Username != "" && updates.Username != existingUser.Username {
+	if user.Username != existingUser.Username {
 		// Check for duplicate username
-		dup, err := s.userRepository.GetUserByUsername(ctx, updates.Username)
+		dup, err := s.userRepository.GetUserByUsername(ctx, user.Username)
 		if err != nil {
 			return nil, fmt.Errorf("failed to check duplicate username: %w", err)
 		}
 		if dup != nil && dup.ID != existingUser.ID {
 			return nil, domain.ErrRecordAlreadyExists
 		}
-		existingUser.Username = updates.Username
-	}
-	if updates.Birthdate != nil {
-		existingUser.Birthdate = updates.Birthdate
-	}
-	if updates.ImgProfile != "" {
-		existingUser.ImgProfile = updates.ImgProfile
-	}
-	if updates.ImgBanner != "" {
-		existingUser.ImgBanner = updates.ImgBanner
-	}
-	if updates.RoleID != 0 {
-		existingUser.RoleID = updates.RoleID
 	}
 
-	// Validate updated user
-	if !existingUser.IsValid() {
+	if !user.IsValid() {
 		return nil, domain.ErrInvalidData
 	}
 
-	// Update the user
-	err = s.userRepository.UpdateUser(ctx, id, existingUser)
-	if err != nil {
+	if err := s.userRepository.UpdateUser(ctx, id, user); err != nil {
 		return nil, fmt.Errorf("failed to update user: %w", err)
 	}
 
-	return existingUser, nil
+	return user, nil
 }
 
 // DeleteUser deletes a user by ID.

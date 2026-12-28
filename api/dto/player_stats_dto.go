@@ -20,17 +20,17 @@ type CreatePlayerStatRequest struct {
 }
 
 type UpdatePlayerStatRequest struct {
-	TeamID        *uint64 `json:"team_id,omitempty" example:"2"`
-	Goals         *uint8  `json:"goals,omitempty" binding:"omitempty,gte=0" example:"3"`
-	Assists       *uint8  `json:"assists,omitempty" binding:"omitempty,gte=0" example:"2"`
-	Saves         *uint8  `json:"saves,omitempty" binding:"omitempty,gte=0" example:"0"`
-	YellowCards   *uint8  `json:"yellow_cards,omitempty" binding:"omitempty,gte=0" example:"1"`
-	RedCards      *uint8  `json:"red_cards,omitempty" binding:"omitempty,gte=0" example:"0"`
-	Rating        *uint8  `json:"rating,omitempty" binding:"omitempty,gte=0,lte=100" example:"88"`
-	Starting      *bool   `json:"starting,omitempty" example:"true"`
-	MinutesPlayed *uint8  `json:"minutes_played,omitempty" binding:"omitempty,gte=0,lte=120" example:"85"`
-	IsMVP         *bool   `json:"is_mvp,omitempty" example:"true"`
-	Position      *string `json:"position,omitempty" binding:"omitempty,oneof=por ceni cenm cend lati med latd del deli deld" example:"del"`
+	TeamID        Nullable[uint64] `json:"team_id" swaggertype:"integer" extensions:"x-nullable" example:"2"`
+	Goals         *uint8           `json:"goals,omitempty" binding:"omitempty,gte=0" example:"3"`
+	Assists       *uint8           `json:"assists,omitempty" binding:"omitempty,gte=0" example:"2"`
+	Saves         *uint8           `json:"saves,omitempty" binding:"omitempty,gte=0" example:"0"`
+	YellowCards   *uint8           `json:"yellow_cards,omitempty" binding:"omitempty,gte=0" example:"1"`
+	RedCards      *uint8           `json:"red_cards,omitempty" binding:"omitempty,gte=0" example:"0"`
+	Rating        *uint8           `json:"rating,omitempty" binding:"omitempty,gte=0,lte=100" example:"88"`
+	Starting      *bool            `json:"starting,omitempty" example:"true"`
+	MinutesPlayed *uint8           `json:"minutes_played,omitempty" binding:"omitempty,gte=0,lte=120" example:"85"`
+	IsMVP         *bool            `json:"is_mvp,omitempty" example:"true"`
+	Position      *string          `json:"position,omitempty" binding:"omitempty,oneof=por ceni cenm cend lati med latd del deli deld" example:"del"`
 }
 
 type PlayerStatResponse struct {

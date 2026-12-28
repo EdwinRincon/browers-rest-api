@@ -2,6 +2,7 @@ package persistence_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"sync"
 	"testing"
@@ -330,5 +331,95 @@ func TestOnlyRevokeSessionsChangesTheSessionVersion(t *testing.T) {
 	}
 	if got.SessionVersion != 1 || got.Name != "Anna" || got.CreatedAt.IsZero() {
 		t.Errorf("version = %d, name = %q, created = %v; want 1, Anna and a creation date", got.SessionVersion, got.Name, got.CreatedAt)
+	}
+}
+
+func TestPlayerTeamStoresDates(t *testing.T) {
+	db := newTestDB(t)
+	repo := persistence.NewPlayerTeamRepository(db)
+	ctx := context.Background()
+	madrid := time.FixedZone("CEST", 2*60*60)
+	start := time.Date(2025, 9, 1, 0, 0, 0, 0, madrid)
+	end := time.Date(2026, 6, 30, 0, 0, 0, 0, madrid)
+	playerTeam := &domain.PlayerTeam{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: start, EndDate: &end}
+
+	if err := repo.Create(ctx, playerTeam); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	assertDates := func(wantStart time.Time, wantEnd *time.Time) {
+		t.Helper()
+		got, err := repo.GetPlayerTeamByID(ctx, playerTeam.ID)
+		if err != nil || got == nil {
+			t.Fatalf("get: %v, %v", got, err)
+		}
+		if !got.StartDate.Equal(wantStart) {
+			t.Errorf("start date = %v, want %v", got.StartDate, wantStart)
+		}
+		if (got.EndDate == nil) != (wantEnd == nil) || (wantEnd != nil && !got.EndDate.Equal(*wantEnd)) {
+			t.Errorf("end date = %v, want %v", got.EndDate, wantEnd)
+		}
+	}
+	assertDates(start, &end)
+
+	playerTeam.StartDate = start.AddDate(0, 1, 0)
+	playerTeam.EndDate = nil
+	if err := repo.UpdatePlayerTeam(ctx, playerTeam); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	assertDates(start.AddDate(0, 1, 0), nil)
+}
+
+func TestPlayerTeamOverlapComparesInstants(t *testing.T) {
+	db := newTestDB(t)
+	repo := persistence.NewPlayerTeamRepository(db)
+	ctx := context.Background()
+	end := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	stored := &domain.PlayerTeam{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: end.AddDate(0, -3, 0), EndDate: &end}
+	if err := repo.Create(ctx, stored); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	// 01:00 in UTC+2 is one hour before the stored end date
+	start := time.Date(2026, 1, 1, 1, 0, 0, 0, time.FixedZone("CEST", 2*60*60))
+	overlaps, err := repo.CheckOverlappingDates(ctx, domain.OverlapCheckData{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: start})
+	if err != nil || !overlaps {
+		t.Errorf("overlap = %v, %v; want true", overlaps, err)
+	}
+	overlaps, err = repo.CheckOverlappingDates(ctx, domain.OverlapCheckData{PlayerID: 1, TeamID: 2, SeasonID: 3, StartDate: end.AddDate(0, 0, 1)})
+	if err != nil || overlaps {
+		t.Errorf("overlap after the end date = %v, %v; want false", overlaps, err)
+	}
+}
+
+func TestPlayerStatsIncludeRelationsAndRejectDuplicates(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	player := &domain.Player{NickName: "Nick", Height: 180, Country: "CO", Foot: "R", Age: 20, SquadNumber: 9, Position: "del"}
+	if err := persistence.NewPlayerRepository(db).CreatePlayer(ctx, player); err != nil {
+		t.Fatalf("create player: %v", err)
+	}
+	if err := persistence.NewMatchRepository(db).CreateMatch(ctx, newMatch(time.Now())); err != nil {
+		t.Fatalf("create match: %v", err)
+	}
+	if err := persistence.NewSeasonRepository(db).CreateSeason(ctx, newSeason(2025, false)); err != nil {
+		t.Fatalf("create season: %v", err)
+	}
+	repo := persistence.NewPlayerStatsRepository(db)
+	newStat := func() *domain.PlayerStat { return &domain.PlayerStat{PlayerID: 1, MatchID: 1, SeasonID: 1} }
+	if err := repo.CreatePlayerStat(ctx, newStat()); err != nil {
+		t.Fatalf("create player stat: %v", err)
+	}
+
+	stats, _, err := repo.GetPaginatedPlayerStats(ctx, "", "", 0, 10)
+	if err != nil || len(stats) != 1 {
+		t.Fatalf("stats = %v, %v; want one", stats, err)
+	}
+	got := stats[0]
+	if got.Player == nil || got.Player.NickName != "Nick" || got.Match == nil || got.Season == nil || got.Season.Year != 2025 || got.Team != nil {
+		t.Errorf("relations = %+v", got)
+	}
+
+	if err := repo.CreatePlayerStat(ctx, newStat()); !errors.Is(err, domain.ErrRecordAlreadyExists) {
+		t.Errorf("duplicate error = %v, want ErrRecordAlreadyExists", err)
 	}
 }

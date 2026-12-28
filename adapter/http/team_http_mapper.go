@@ -31,12 +31,13 @@ func (m *TeamHTTPMapper) DTOToDomain(dto *dto.CreateTeamRequest) *domain.Team {
 	}
 }
 
-func (m *TeamHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateTeamRequest) *domain.Team {
-	if dto == nil {
+// UpdateDTOToDomain applies the fields present in the request to a copy of the existing team.
+func (m *TeamHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateTeamRequest, existing *domain.Team) *domain.Team {
+	if dto == nil || existing == nil {
 		return nil
 	}
 
-	team := &domain.Team{}
+	team := *existing // Create a copy
 
 	if dto.FullName != nil {
 		team.FullName = *dto.FullName
@@ -53,11 +54,12 @@ func (m *TeamHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateTeamRequest) *domain.T
 	if dto.Shield != nil {
 		team.Shield = *dto.Shield
 	}
-	if dto.NextMatchID != nil {
-		team.NextMatchID = dto.NextMatchID
+	if dto.NextMatchID.Set {
+		team.NextMatchID = dto.NextMatchID.Value
+		team.NextMatch = nil // the loaded match is no longer the current one
 	}
 
-	return team
+	return &team
 }
 
 func (m *TeamHTTPMapper) DomainToDTO(entity *domain.Team) *dto.TeamResponse {

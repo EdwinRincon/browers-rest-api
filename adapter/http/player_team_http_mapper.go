@@ -18,10 +18,30 @@ func (m *PlayerTeamHTTPMapper) DTOToDomain(dto *dto.CreatePlayerTeamRequest) *do
 	}
 
 	return &domain.PlayerTeam{
-		PlayerID: dto.PlayerID,
-		TeamID:   dto.TeamID,
-		SeasonID: dto.SeasonID,
+		PlayerID:  dto.PlayerID,
+		TeamID:    dto.TeamID,
+		SeasonID:  dto.SeasonID,
+		StartDate: dto.StartDate,
+		EndDate:   dto.EndDate,
 	}
+}
+
+// UpdateDTOToDomain applies the fields present in the request to a copy of the existing relationship.
+func (m *PlayerTeamHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerTeamRequest, existing *domain.PlayerTeam) *domain.PlayerTeam {
+	if dto == nil || existing == nil {
+		return nil
+	}
+
+	playerTeam := *existing // Create a copy
+
+	if dto.StartDate != nil {
+		playerTeam.StartDate = *dto.StartDate
+	}
+	if dto.EndDate.Set {
+		playerTeam.EndDate = dto.EndDate.Value
+	}
+
+	return &playerTeam
 }
 
 func (m *PlayerTeamHTTPMapper) DomainToDTO(entity *domain.PlayerTeam) *dto.PlayerTeamResponse {

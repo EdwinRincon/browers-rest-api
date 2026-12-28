@@ -12,13 +12,13 @@ type CreateUserRequest struct {
 }
 
 type UpdateUserRequest struct {
-	Name       *string    `json:"name,omitempty"`
-	LastName   *string    `json:"last_name,omitempty"`
-	Username   *string    `json:"username,omitempty"`
-	Birthdate  *time.Time `json:"birthdate,omitempty"`
-	ImgProfile *string    `json:"img_profile,omitempty" binding:"omitempty,http_url,max=255"`
-	ImgBanner  *string    `json:"img_banner,omitempty" binding:"omitempty,http_url,max=255"`
-	RoleID     *uint64    `json:"role_id,omitempty" binding:"omitempty,gte=0,lte=255"`
+	Name       *string             `json:"name,omitempty"`
+	LastName   *string             `json:"last_name,omitempty"`
+	Username   *string             `json:"username,omitempty"`
+	Birthdate  Nullable[time.Time] `json:"birthdate" swaggertype:"string" format:"date-time" extensions:"x-nullable"`
+	ImgProfile *string             `json:"img_profile,omitempty" binding:"omitempty,len=0|http_url,max=255"` // "" removes it
+	ImgBanner  *string             `json:"img_banner,omitempty" binding:"omitempty,len=0|http_url,max=255"`  // "" removes it
+	RoleID     *uint64             `json:"role_id,omitempty" binding:"omitempty,gte=0,lte=255"`
 }
 
 type UserResponse struct {

@@ -545,8 +545,17 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	// Map DTO to domain entity
-	domainUpdates := h.UserMapper.UpdateDTOToDomain(&userUpdateDTO)
+	existingUser, err := h.UserDomainService.GetUserByID(ctx, userIDStr)
+	if err != nil {
+		if errors.Is(err, domain.ErrRecordNotFound) {
+			helper.WriteErrorResponse(c, helper.NewNotFoundError("user"))
+		} else {
+			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		}
+		return
+	}
+
+	domainUpdates := h.UserMapper.UpdateDTOToDomain(&userUpdateDTO, existingUser)
 
 	updatedUser, err := h.UserDomainService.UpdateUser(ctx, userIDStr, domainUpdates)
 	if err != nil {

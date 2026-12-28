@@ -88,51 +88,21 @@ func (s *TeamDomainService) GetPaginatedTeams(ctx context.Context, sort string, 
 	return teams, total, nil
 }
 
-func (s *TeamDomainService) UpdateTeam(ctx context.Context, id uint64, updates *domain.Team) (*domain.Team, error) {
-	if id == 0 {
-		return nil, fmt.Errorf("%s", ErrTeamIDCannotBeZero)
+// UpdateTeam replaces a team with the given complete entity.
+func (s *TeamDomainService) UpdateTeam(ctx context.Context, id uint64, team *domain.Team) (*domain.Team, error) {
+	if _, err := s.GetTeamByID(ctx, id); err != nil {
+		return nil, err
 	}
 
-	// Get existing team
-	existingTeam, err := s.teamRepository.GetTeamByID(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get existing team: %w", err)
-	}
-	if existingTeam == nil {
-		return nil, domain.ErrRecordNotFound
-	}
-
-	// Update fields
-	if updates.FullName != "" {
-		existingTeam.FullName = updates.FullName
-	}
-	if updates.ShortName != "" {
-		existingTeam.ShortName = updates.ShortName
-	}
-	if updates.Shield != "" {
-		existingTeam.Shield = updates.Shield
-	}
-	if updates.PrimaryColor != "" {
-		existingTeam.PrimaryColor = updates.PrimaryColor
-	}
-	if updates.SecondaryColor != "" {
-		existingTeam.SecondaryColor = updates.SecondaryColor
-	}
-	if updates.NextMatchID != nil {
-		existingTeam.NextMatchID = updates.NextMatchID
-	}
-
-	// Validate updated entity
-	if !existingTeam.IsValid() {
+	if !team.IsValid() {
 		return nil, domain.ErrInvalidData
 	}
 
-	// Save updated team
-	if err := s.teamRepository.UpdateTeam(ctx, existingTeam); err != nil {
+	if err := s.teamRepository.UpdateTeam(ctx, team); err != nil {
 		return nil, fmt.Errorf("failed to update team: %w", err)
 	}
 
-	return existingTeam, nil
+	return team, nil
 }
 
 func (s *TeamDomainService) DeleteTeam(ctx context.Context, id uint64) error {

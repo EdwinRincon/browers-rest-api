@@ -231,8 +231,19 @@ func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	// Convert DTO to domain entity
-	playerUpdate := h.PlayerMapper.UpdateDTOToDomain(&playerUpdateDTO)
+	existingPlayer, err := h.PlayerDomainService.GetPlayerByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrRecordNotFound) {
+			helper.WriteErrorResponse(c, helper.NewNotFoundError("player"))
+		} else if errors.Is(err, domain.ErrInvalidData) {
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))
+		} else {
+			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		}
+		return
+	}
+
+	playerUpdate := h.PlayerMapper.UpdateDTOToDomain(&playerUpdateDTO, existingPlayer)
 
 	updatedPlayer, err := h.PlayerDomainService.UpdatePlayer(ctx, id, playerUpdate)
 	if err != nil {

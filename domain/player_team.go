@@ -28,7 +28,8 @@ func (pt *PlayerTeam) IsValid() bool {
 	return pt.PlayerID > 0 &&
 		pt.TeamID > 0 &&
 		pt.SeasonID > 0 &&
-		!pt.StartDate.IsZero()
+		!pt.StartDate.IsZero() &&
+		(pt.EndDate == nil || !pt.EndDate.Before(pt.StartDate))
 }
 
 // IsActive checks if the player team relationship is currently active.

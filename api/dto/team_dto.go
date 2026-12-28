@@ -14,12 +14,12 @@ type CreateTeamRequest struct {
 }
 
 type UpdateTeamRequest struct {
-	FullName       *string `json:"full_name,omitempty" binding:"omitempty,max=35"`
-	ShortName      *string `json:"short_name,omitempty" binding:"omitempty,max=5"`
-	PrimaryColor   *string `json:"primary_color,omitempty" binding:"omitempty,max=10"`
-	SecondaryColor *string `json:"secondary_color,omitempty" binding:"omitempty,max=10"`
-	Shield         *string `json:"shield,omitempty" binding:"omitempty,http_url"`
-	NextMatchID    *uint64 `json:"next_match_id,omitempty"`
+	FullName       *string          `json:"full_name,omitempty" binding:"omitempty,max=35"`
+	ShortName      *string          `json:"short_name,omitempty" binding:"omitempty,max=5"`
+	PrimaryColor   *string          `json:"primary_color,omitempty" binding:"omitempty,max=10"`
+	SecondaryColor *string          `json:"secondary_color,omitempty" binding:"omitempty,max=10"`
+	Shield         *string          `json:"shield,omitempty" binding:"omitempty,http_url"`
+	NextMatchID    Nullable[uint64] `json:"next_match_id" swaggertype:"integer" extensions:"x-nullable"`
 }
 
 type TeamResponse struct {

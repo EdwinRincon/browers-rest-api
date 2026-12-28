@@ -43,8 +43,9 @@ func (m *PlayerStatsHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerStatReque
 
 	stat := *existing // Create a copy
 
-	if dto.TeamID != nil {
-		stat.TeamID = dto.TeamID
+	if dto.TeamID.Set {
+		stat.TeamID = dto.TeamID.Value
+		stat.Team = nil // the loaded team is no longer the current one
 	}
 	if dto.Goals != nil {
 		stat.Goals = *dto.Goals
@@ -87,6 +88,10 @@ func (m *PlayerStatsHTTPMapper) DomainToDTO(entity *domain.PlayerStat) *dto.Play
 
 	response := &dto.PlayerStatResponse{
 		ID:            entity.ID,
+		PlayerID:      entity.PlayerID,
+		MatchID:       entity.MatchID,
+		SeasonID:      entity.SeasonID,
+		TeamID:        entity.TeamID,
 		Goals:         entity.Goals,
 		Assists:       entity.Assists,
 		Saves:         entity.Saves,
@@ -101,7 +106,17 @@ func (m *PlayerStatsHTTPMapper) DomainToDTO(entity *domain.PlayerStat) *dto.Play
 		UpdatedAt:     entity.UpdatedAt,
 	}
 
-	// Player, Match, Season, and Team will be populated by handler if needed
+	// Map related entities if they are preloaded
+	if player := NewPlayerHTTPMapper().DomainToShortDTO(entity.Player); player != nil {
+		response.Player = *player
+	}
+	if match := NewMatchHTTPMapper().DomainToShortDTO(entity.Match); match != nil {
+		response.Match = *match
+	}
+	if season := NewSeasonHTTPMapper().DomainToShortDTO(entity.Season); season != nil {
+		response.Season = *season
+	}
+	response.Team = NewTeamHTTPMapper().DomainToShortDTO(entity.Team)
 
 	return response
 }

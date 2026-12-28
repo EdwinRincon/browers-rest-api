@@ -76,6 +76,9 @@ func (h *PlayerTeamHandler) CreatePlayerTeam(c *gin.Context) {
 		case errors.Is(err, domain.ErrSeasonNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
 			return
+		case errors.Is(err, domain.ErrInvalidData):
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("end_date", "End date must not be before start date"))
+			return
 		case errors.Is(err, domain.ErrOverlappingDates):
 			helper.WriteErrorResponse(c, helper.NewConflictError("date_range", "Date range overlaps with an existing record"))
 			return
@@ -330,19 +333,16 @@ func (h *PlayerTeamHandler) UpdatePlayerTeam(c *gin.Context) {
 		return
 	}
 
-	// Update only the provided fields
-	if updateRequest.StartDate != nil {
-		existingPlayerTeam.StartDate = *updateRequest.StartDate
-	}
-	if updateRequest.EndDate != nil {
-		existingPlayerTeam.EndDate = updateRequest.EndDate
-	}
+	updates := h.PlayerTeamMapper.UpdateDTOToDomain(&updateRequest, existingPlayerTeam)
 
-	playerTeam, err := h.PlayerTeamDomainService.UpdatePlayerTeam(ctx, id, existingPlayerTeam)
+	playerTeam, err := h.PlayerTeamDomainService.UpdatePlayerTeam(ctx, id, updates)
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrRecordNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(msgPlayerTeamRelationship))
+			return
+		case errors.Is(err, domain.ErrInvalidData):
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("end_date", "End date must not be before start date"))
 			return
 		case errors.Is(err, domain.ErrOverlappingDates):
 			helper.WriteErrorResponse(c, helper.NewConflictError("date_range", "Date range overlaps with an existing record"))

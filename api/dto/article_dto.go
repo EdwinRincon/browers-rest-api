@@ -15,7 +15,7 @@ type CreateArticleRequest struct {
 type UpdateArticleRequest struct {
 	Title     *string    `json:"title,omitempty" binding:"omitempty,max=100"`
 	Content   *string    `json:"content,omitempty"`
-	ImgBanner *string    `json:"img_banner,omitempty" binding:"omitempty,http_url"`
+	ImgBanner *string    `json:"img_banner,omitempty" binding:"omitempty,len=0|http_url"` // "" removes it
 	Date      *time.Time `json:"date,omitempty"`
 	SeasonID  *uint64    `json:"season_id,omitempty"`
 }

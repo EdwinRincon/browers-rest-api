@@ -11,6 +11,12 @@ type PlayerStat struct {
 	SeasonID uint64
 	TeamID   *uint64
 
+	// Related entities
+	Player *Player
+	Match  *Match
+	Season *Season
+	Team   *Team
+
 	Goals         uint8
 	Assists       uint8
 	Saves         uint8

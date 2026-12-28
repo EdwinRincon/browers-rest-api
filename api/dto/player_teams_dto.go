@@ -15,8 +15,8 @@ type CreatePlayerTeamRequest struct {
 
 // UpdatePlayerTeamRequest represents the DTO for updating a player-team relationship
 type UpdatePlayerTeamRequest struct {
-	StartDate *time.Time `json:"start_date,omitempty"`
-	EndDate   *time.Time `json:"end_date,omitempty"`
+	StartDate *time.Time          `json:"start_date,omitempty"`
+	EndDate   Nullable[time.Time] `json:"end_date" swaggertype:"string" format:"date-time" extensions:"x-nullable"`
 }
 
 type PlayerTeamResponse struct {

@@ -76,7 +76,7 @@ func (s *PlayerDomainService) GetPaginatedPlayers(ctx context.Context, sort stri
 	return s.playerRepository.GetPaginatedPlayers(ctx, sort, order, page, pageSize)
 }
 
-// UpdatePlayer updates an existing player with business rule validation.
+// UpdatePlayer replaces a player with the given complete entity.
 func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, player *domain.Player) (*domain.Player, error) {
 	// Get existing player
 	existingPlayer, err := s.playerRepository.GetPlayerByID(ctx, id)
@@ -87,8 +87,7 @@ func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, playe
 		return nil, domain.ErrRecordNotFound
 	}
 
-	// Apply updates to existing player
-	if player.NickName != "" && player.NickName != existingPlayer.NickName {
+	if player.NickName != existingPlayer.NickName {
 		// Check if new nickname already exists
 		nickNameCheck, err := s.playerRepository.GetPlayerByNickName(ctx, player.NickName)
 		if err != nil {
@@ -97,48 +96,17 @@ func (s *PlayerDomainService) UpdatePlayer(ctx context.Context, id uint64, playe
 		if nickNameCheck != nil {
 			return nil, domain.ErrRecordAlreadyExists
 		}
-		existingPlayer.NickName = player.NickName
-	}
-	if player.Position != "" {
-		existingPlayer.Position = player.Position
-	}
-	if player.Height != 0 {
-		existingPlayer.Height = player.Height
-	}
-	if player.Country != "" {
-		existingPlayer.Country = player.Country
-	}
-	if player.SecondaryCountry != "" {
-		existingPlayer.SecondaryCountry = player.SecondaryCountry
-	}
-	if player.Foot != "" {
-		existingPlayer.Foot = player.Foot
-	}
-	if player.Age != 0 {
-		existingPlayer.Age = player.Age
-	}
-	if player.SquadNumber != 0 {
-		existingPlayer.SquadNumber = player.SquadNumber
-	}
-	if player.Rating != 0 {
-		existingPlayer.Rating = player.Rating
-	}
-	if player.CareerSummary != "" {
-		existingPlayer.CareerSummary = player.CareerSummary
 	}
 
-	// Validate updated player
-	if !existingPlayer.IsValid() {
+	if !player.IsValid() {
 		return nil, domain.ErrInvalidData
 	}
 
-	// Update the player
-	err = s.playerRepository.UpdatePlayer(ctx, id, existingPlayer)
-	if err != nil {
+	if err := s.playerRepository.UpdatePlayer(ctx, id, player); err != nil {
 		return nil, fmt.Errorf("failed to update player: %w", err)
 	}
 
-	return existingPlayer, nil
+	return player, nil
 }
 
 func (s *PlayerDomainService) DeletePlayer(ctx context.Context, id uint64) error {

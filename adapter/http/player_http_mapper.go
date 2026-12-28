@@ -25,18 +25,21 @@ func (m *PlayerHTTPMapper) DTOToDomain(dto *dto.CreatePlayerRequest) *domain.Pla
 		Foot:             dto.Foot,
 		Age:              dto.Age,
 		SquadNumber:      dto.SquadNumber,
+		Rating:           dto.Rating,
 		Position:         dto.Position,
+		Injured:          dto.Injured,
 		CareerSummary:    dto.CareerSummary,
 		UserID:           dto.UserID,
 	}
 }
 
-func (m *PlayerHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerRequest) *domain.Player {
-	if dto == nil {
+// UpdateDTOToDomain applies the fields present in the request to a copy of the existing player.
+func (m *PlayerHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerRequest, existing *domain.Player) *domain.Player {
+	if dto == nil || existing == nil {
 		return nil
 	}
 
-	player := &domain.Player{}
+	player := *existing // Create a copy
 
 	if dto.NickName != nil {
 		player.NickName = *dto.NickName
@@ -71,11 +74,11 @@ func (m *PlayerHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerRequest) *doma
 	if dto.CareerSummary != nil {
 		player.CareerSummary = *dto.CareerSummary
 	}
-	if dto.UserID != nil {
-		player.UserID = dto.UserID
+	if dto.UserID.Set {
+		player.UserID = dto.UserID.Value
 	}
 
-	return player
+	return &player
 }
 
 func (m *PlayerHTTPMapper) DomainToDTO(entity *domain.Player) *dto.PlayerResponse {

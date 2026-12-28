@@ -39,6 +39,7 @@ func NewPlayerStatsHandler(playerStatsDomainService *domainservice.PlayerStatsDo
 // @Success      201   {object}  dto.PlayerStatResponse  "Player Statistic created successfully"
 // @Failure      400   {object}  helper.AppError "Invalid input"
 // @Failure      404   {object}  helper.AppError "Related entity not found"
+// @Failure      409   {object}  helper.AppError "The player already has statistics for this match"
 // @Failure      500   {object}  helper.AppError "Internal server error"
 // @Router       /admin/player-stats [post]
 // @Security     BearerAuth
@@ -54,6 +55,9 @@ func (h *PlayerStatsHandler) CreatePlayerStat(c *gin.Context) {
 	err := h.PlayerStatsDomainService.CreatePlayerStat(c.Request.Context(), domainPlayerStat)
 	if err != nil {
 		switch {
+		case errors.Is(err, domain.ErrRecordAlreadyExists):
+			helper.WriteErrorResponse(c, helper.NewConflictError("match_id", "The player already has statistics for this match"))
+			return
 		case errors.Is(err, domain.ErrPlayerNotFound):
 			helper.WriteErrorResponse(c, helper.NewNotFoundError(constants.MsgInvalidPlayerID))
 			return

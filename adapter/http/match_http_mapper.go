@@ -62,8 +62,8 @@ func (m *MatchHTTPMapper) UpdateDTOToDomain(dto *dto.UpdateMatchRequest, existin
 	if dto.SeasonID != nil {
 		match.SeasonID = *dto.SeasonID
 	}
-	if dto.MVPPlayerID != nil {
-		match.MVPPlayerID = dto.MVPPlayerID
+	if dto.MVPPlayerID.Set {
+		match.MVPPlayerID = dto.MVPPlayerID.Value
 	}
 
 	return &match

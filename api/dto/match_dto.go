@@ -17,15 +17,15 @@ type CreateMatchRequest struct {
 }
 
 type UpdateMatchRequest struct {
-	Status      *string    `json:"status,omitempty" binding:"omitempty,oneof=scheduled in_progress completed postponed cancelled"`
-	Kickoff     *time.Time `json:"kickoff,omitempty" binding:"omitempty"`
-	Location    *string    `json:"location,omitempty" binding:"omitempty,max=35"`
-	HomeGoals   *uint8     `json:"home_goals,omitempty"`
-	AwayGoals   *uint8     `json:"away_goals,omitempty"`
-	HomeTeamID  *uint64    `json:"home_team_id,omitempty"`
-	AwayTeamID  *uint64    `json:"away_team_id,omitempty"`
-	SeasonID    *uint64    `json:"season_id,omitempty"`
-	MVPPlayerID *uint64    `json:"mvp_player_id,omitempty"`
+	Status      *string          `json:"status,omitempty" binding:"omitempty,oneof=scheduled in_progress completed postponed cancelled"`
+	Kickoff     *time.Time       `json:"kickoff,omitempty" binding:"omitempty"`
+	Location    *string          `json:"location,omitempty" binding:"omitempty,max=35"`
+	HomeGoals   *uint8           `json:"home_goals,omitempty"`
+	AwayGoals   *uint8           `json:"away_goals,omitempty"`
+	HomeTeamID  *uint64          `json:"home_team_id,omitempty"`
+	AwayTeamID  *uint64          `json:"away_team_id,omitempty"`
+	SeasonID    *uint64          `json:"season_id,omitempty"`
+	MVPPlayerID Nullable[uint64] `json:"mvp_player_id" swaggertype:"integer" extensions:"x-nullable"`
 }
 
 type MatchResponse struct {

@@ -29,12 +29,12 @@ func (m *UserHTTPMapper) DTOToDomain(userDTO *dto.CreateUserRequest, roleID uint
 	}
 }
 
-// UpdateDTOToDomain converts an UpdateUserRequest DTO to a domain.User entity
-func (m *UserHTTPMapper) UpdateDTOToDomain(userDTO *dto.UpdateUserRequest) *domain.User {
-	if userDTO == nil {
+// UpdateDTOToDomain applies the fields present in the request to a copy of the existing user.
+func (m *UserHTTPMapper) UpdateDTOToDomain(userDTO *dto.UpdateUserRequest, existing *domain.User) *domain.User {
+	if userDTO == nil || existing == nil {
 		return nil
 	}
-	domainUser := &domain.User{}
+	domainUser := *existing // Create a copy
 
 	if userDTO.Name != nil {
 		domainUser.Name = *userDTO.Name
@@ -45,8 +45,8 @@ func (m *UserHTTPMapper) UpdateDTOToDomain(userDTO *dto.UpdateUserRequest) *doma
 	if userDTO.Username != nil {
 		domainUser.Username = *userDTO.Username
 	}
-	if userDTO.Birthdate != nil {
-		domainUser.Birthdate = userDTO.Birthdate
+	if userDTO.Birthdate.Set {
+		domainUser.Birthdate = userDTO.Birthdate.Value
 	}
 	if userDTO.ImgProfile != nil {
 		domainUser.ImgProfile = *userDTO.ImgProfile
@@ -58,7 +58,7 @@ func (m *UserHTTPMapper) UpdateDTOToDomain(userDTO *dto.UpdateUserRequest) *doma
 		domainUser.RoleID = *userDTO.RoleID
 	}
 
-	return domainUser
+	return &domainUser
 }
 
 // DomainToDTO converts a domain.User to UserResponse DTO

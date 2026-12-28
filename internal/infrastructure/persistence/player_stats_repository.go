@@ -26,6 +26,9 @@ func NewPlayerStatsRepository(db *gorm.DB) *PlayerStatsRepositoryImpl {
 func (psr *PlayerStatsRepositoryImpl) CreatePlayerStat(ctx context.Context, playerStat *domain.PlayerStat) error {
 	modelPlayerStat := psr.mapper.DomainToModel(playerStat)
 	if err := psr.db.WithContext(ctx).Create(modelPlayerStat).Error; err != nil {
+		if isUniqueViolation(err) {
+			return domain.ErrRecordAlreadyExists
+		}
 		return fmt.Errorf("failed to create player stat: %w", err)
 	}
 

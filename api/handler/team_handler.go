@@ -188,8 +188,17 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	// Map DTO to domain
-	updates := h.TeamMapper.UpdateDTOToDomain(&updateTeamRequest)
+	existingTeam, err := h.TeamDomainService.GetTeamByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrRecordNotFound) {
+			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
+		} else {
+			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		}
+		return
+	}
+
+	updates := h.TeamMapper.UpdateDTOToDomain(&updateTeamRequest, existingTeam)
 
 	updatedTeam, err := h.TeamDomainService.UpdateTeam(ctx, id, updates)
 	if err != nil {
