@@ -114,11 +114,11 @@ go mod download
 
 ### 4. Configure secrets
 
-Create a `secrets/dev/` directory and add the required files. Use `printf` rather than `echo`: a trailing newline becomes part of the OAuth client secret.
+Create a `secrets/dev/` directory and add the required files. The JWT secret must have at least 32 bytes, or the API does not start.
 
 ```bash
 mkdir -p secrets/dev
-printf '%s' 'your-long-random-jwt-secret' > secrets/dev/jwt_secret.txt
+openssl rand -base64 48 > secrets/dev/jwt_secret.txt
 printf '%s' 'your-oauth-client-secret' > secrets/dev/oauth_client_secret.txt
 printf '%s' 'postgresql://browersfc:browersfc@localhost:5433/browersfc?sslmode=disable' > secrets/dev/db_url.txt
 ```
@@ -128,7 +128,7 @@ printf '%s' 'postgresql://browersfc:browersfc@localhost:5433/browersfc?sslmode=d
 `docs/` is not committed, and the application does not compile without it:
 
 ```bash
-go install github.com/swaggo/swag/cmd/swag@latest
+go install github.com/swaggo/swag/cmd/swag@v1.16.6
 swag init -g server/server.go --output docs
 ```
 
@@ -170,7 +170,7 @@ postgresql://user:password@localhost:5432/browersfc
 
 | Variable | Type | Required | Description |
 |----------|------|----------|-------------|
-| `JWT_SECRET_FILE` | string | Yes | Path to the JWT signing secret file (use at least 32 random characters) |
+| `JWT_SECRET_FILE` | string | Yes | Path to the JWT signing secret file (at least 32 bytes; generate it with `openssl rand -base64 48`) |
 | `OAUTH_CLIENT_ID` | string | Yes | Google OAuth2 client ID |
 | `OAUTH_CLIENT_SECRET_FILE` | string | Yes | Path to the Google OAuth2 client secret file |
 | `OAUTH_REDIRECT_URL` | string | Yes | OAuth2 callback URL, for example `http://localhost:5050/api/users/auth/google/callback` |
@@ -276,15 +276,12 @@ api:
 
 ### Swagger / OpenAPI
 
-Interactive API documentation is available at:
-
-- **Development**: `http://localhost:5050/swagger/index.html`
-- **Production**: `https://api.yourdomain.com/swagger/index.html`
+Interactive API documentation is available at `http://localhost:5050/swagger/index.html`. It is served only when `GIN_MODE=debug`.
 
 To regenerate Swagger documentation:
 
 ```bash
-go install github.com/swaggo/swag/cmd/swag@latest
+go install github.com/swaggo/swag/cmd/swag@v1.16.6
 swag init -g server/server.go --output docs
 ```
 
@@ -309,13 +306,14 @@ GET  /api/users/auth/google/callback
 
 ```text
 GET  /api/users/me
-GET  /api/users
-GET  /api/users/:username
+POST /api/users/auth/logout
 ```
 
 **Admin routes**
 
 ```text
+GET    /api/users
+GET    /api/users/:username
 POST   /api/admin/users
 PUT    /api/admin/users/:id
 DELETE /api/admin/users/:id
@@ -377,8 +375,9 @@ GRANT ALL PRIVILEGES ON DATABASE browersfc TO browersfc;
 - Issued after successful authentication
 - Signed using the secret from `JWT_SECRET_FILE`
 - Read from the `token` cookie, or else the `Authorization: Bearer <token>` header
-- Contains the username, role and expiry (1 hour)
-- Validated on every protected route
+- Contains the user ID, session version, issuer and expiry (1 hour), but no personal data
+- Validated on every protected route. The user and role are loaded from the database, so deleting a user or changing a role takes effect immediately
+- Revoked by `POST /api/users/auth/logout`, which ends every session of the user
 
 ### Authorization
 
@@ -411,11 +410,17 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 
 ### Middleware stack
 
-1. **CORS middleware** - Controls cross-origin access.
-2. **Security headers middleware** - Applies HTTP security headers.
-3. **JWT authentication middleware** - Validates and parses tokens.
-4. **RBAC middleware** - Enforces role permissions.
-5. **Request logging middleware** - Provides structured logs.
+1. **Request logging middleware** - Provides structured logs.
+2. **Recovery middleware** - Turns a panic into a generic 500 response and logs it.
+3. **Security headers middleware** - Applies HTTP security headers.
+4. **CORS middleware** - Controls cross-origin access.
+5. **Body limit middleware** - Rejects request bodies over 1 MiB.
+6. **JWT authentication middleware** - Validates the token and loads the user.
+7. **RBAC middleware** - Enforces role permissions.
+
+### Security events
+
+Security events are logged with an `event` field for monitoring: `login_succeeded`, `login_failed`, `user_created`, `logout`, `authentication_failed`, `access_granted` and `access_denied`. Users are identified by ID; email addresses are not logged.
 
 ## Project Structure
 
