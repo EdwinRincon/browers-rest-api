@@ -266,12 +266,15 @@ func setupSwagger() {
 	docs.SwaggerInfo.Schemes = []string{"https"}
 }
 
+// pprofAddr is loopback-only because profiles expose process internals.
+const pprofAddr = "127.0.0.1:6060"
+
 // setupPprofServer starts a profiling server for development environments.
 func setupPprofServer() {
-	if os.Getenv("GIN_MODE") != "release" {
+	if config.IsDevelopment() {
 		go func() {
-			slog.Info("Starting pprof server", "address", ":6060")
-			if err := http.ListenAndServe(":6060", nil); err != nil {
+			slog.Info("Starting pprof server", "address", pprofAddr)
+			if err := http.ListenAndServe(pprofAddr, nil); err != nil {
 				slog.Error("Could not start pprof server", "error", err)
 				os.Exit(1)
 			}

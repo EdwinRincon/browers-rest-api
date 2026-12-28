@@ -20,7 +20,7 @@ var AppLogConfig LoggingConfig
 // InitLogConfig initializes the logging configuration
 func InitLogConfig() LoggingConfig {
 	// Determine environment
-	isDev := os.Getenv("GIN_MODE") != "release"
+	isDev := IsDevelopment()
 
 	// Configure log level from environment or use defaults
 	logLevelStr := strings.ToUpper(os.Getenv("LOG_LEVEL"))

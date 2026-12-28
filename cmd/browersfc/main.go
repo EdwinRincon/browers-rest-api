@@ -32,13 +32,14 @@ func main() {
 
 	// Initialize configurations
 	config.InitLogConfig()
+	config.InitSecurityConfig()
 
 	// Setup centralized logger
 	logger.Setup(logger.LogConfig{
 		Level:   config.AppLogConfig.Level,
 		Format:  logger.LogFormat(config.AppLogConfig.Format),
 		Output:  os.Stdout,
-		IsDebug: os.Getenv("GIN_MODE") != "release",
+		IsDebug: config.IsDevelopment(),
 	})
 
 	// Seed database if requested

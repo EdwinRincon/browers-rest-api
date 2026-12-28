@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// IsDevelopment reports whether development features are enabled. They require an
+// explicit GIN_MODE=debug, so a missing or unknown value never weakens security.
+func IsDevelopment() bool {
+	return os.Getenv("GIN_MODE") == "debug"
+}
+
 type SecurityConfig struct {
 	IsDevelopment bool
 	CSPConfig     ContentSecurityPolicyConfig
@@ -34,8 +40,16 @@ type CookieSecurityConfig struct {
 	MaxAge   time.Duration
 }
 
-var Config = func() SecurityConfig {
-	isDev := os.Getenv("GIN_MODE") != "release"
+var Config = newSecurityConfig()
+
+// InitSecurityConfig rebuilds Config. Call it after loading .env, because package
+// variables are initialized before main runs.
+func InitSecurityConfig() {
+	Config = newSecurityConfig()
+}
+
+func newSecurityConfig() SecurityConfig {
+	isDev := IsDevelopment()
 
 	// Build script sources based on environment
 	scriptSrc := []string{"'self'", "https://apis.google.com"}
@@ -67,7 +81,7 @@ var Config = func() SecurityConfig {
 			MaxAge:   24 * time.Hour,
 		},
 	}
-}()
+}
 
 // BuildCSPHeader constructs the Content-Security-Policy header value
 // using the current configuration. It returns a string suitable for use

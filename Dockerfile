@@ -44,7 +44,7 @@ COPY --from=builder /app/app /usr/local/bin/app
 
 WORKDIR /home/appuser
 
-ENV GIN_MODE=test TZ=UTC
+ENV GIN_MODE=release TZ=UTC
 
 EXPOSE 5050
 
