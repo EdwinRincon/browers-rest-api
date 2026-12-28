@@ -1,0 +1,57 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// minJWTSecretBytes is the minimum key size for HS256 (RFC 7518, section 3.2).
+const minJWTSecretBytes = 32
+
+// readSecret returns the trimmed content of the file named by an environment
+// variable. Reading through os.Root keeps a symbolic link from pointing the
+// application at a file outside the secret's own directory.
+func readSecret(envVar string) (secret string, err error) {
+	path := os.Getenv(envVar)
+	if path == "" {
+		return "", fmt.Errorf("%s environment variable is not set", envVar)
+	}
+
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return "", fmt.Errorf("open directory of %s: %w", envVar, err)
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+
+	data, err := root.ReadFile(filepath.Base(path))
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", envVar, err)
+	}
+
+	secret = strings.TrimSpace(string(data))
+	if secret == "" || strings.HasPrefix(secret, "#") {
+		return "", fmt.Errorf("the file in %s is empty or still a template", envVar)
+	}
+	return secret, nil
+}
+
+// GetDBURL returns the database connection string.
+func GetDBURL() (string, error) {
+	return readSecret("DB_URL_FILE")
+}
+
+// GetJWTSecret returns the key that signs access tokens. It rejects short keys,
+// which can be recovered offline from a single captured token.
+func GetJWTSecret() ([]byte, error) {
+	secret, err := readSecret("JWT_SECRET_FILE")
+	if err != nil {
+		return nil, err
+	}
+	if len(secret) < minJWTSecretBytes {
+		return nil, fmt.Errorf("the JWT secret must have at least %d bytes", minJWTSecretBytes)
+	}
+	return []byte(secret), nil
+}

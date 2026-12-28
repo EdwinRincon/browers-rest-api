@@ -20,18 +20,13 @@ type PKCEParams struct {
 
 func InitOAuth() error {
 	clientID := os.Getenv("OAUTH_CLIENT_ID")
-	clientSecretFile := os.Getenv("OAUTH_CLIENT_SECRET_FILE")
-	var clientSecret string
-	if clientSecretFile != "" {
-		secretBytes, err := os.ReadFile(clientSecretFile)
-		if err != nil {
-			return errors.New("failed to read OAuth client secret file: " + err.Error())
-		}
-		clientSecret = string(secretBytes)
+	clientSecret, err := readSecret("OAUTH_CLIENT_SECRET_FILE")
+	if err != nil {
+		return err
 	}
 	redirectURL := os.Getenv("OAUTH_REDIRECT_URL")
 
-	if clientID == "" || clientSecret == "" || redirectURL == "" {
+	if clientID == "" || redirectURL == "" {
 		return errors.New("missing required OAuth configuration")
 	}
 
