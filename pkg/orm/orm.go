@@ -46,7 +46,7 @@ func initializeDatabase() error {
 
 	configureConnectionPool(sqlDB)
 
-	if err := runMigrations(gormDB); err != nil {
+	if err := Migrate(gormDB); err != nil {
 		return err
 	}
 
@@ -80,7 +80,8 @@ func configureConnectionPool(sqlDB *sql.DB) {
 	sqlDB.SetConnMaxLifetime(time.Hour)
 }
 
-func runMigrations(db *gorm.DB) error {
+// Migrate creates or updates the database schema.
+func Migrate(db *gorm.DB) error {
 	// Migrate tables in dependency order to avoid foreign key constraint errors
 	// Migrate each table individually to avoid GORM processing relationships prematurely
 
