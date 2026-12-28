@@ -242,15 +242,15 @@ func (h *LineupHandler) GetPaginatedLineups(c *gin.Context) {
 // @Tags lineups
 // @Accept json
 // @Produce json
-// @Param matchId path int true "Match ID"
+// @Param id path int true "Match ID"
 // @Success 200 {array} dto.LineupResponse
 // @Failure 400 {object} helper.AppError "Invalid match ID"
 // @Failure 404 {object} helper.AppError "Lineup not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Security BearerAuth
-// @Router /lineups/match/{matchId} [get]
+// @Router /matches/{id}/lineups [get]
 func (h *LineupHandler) GetLineupsByMatchID(c *gin.Context) {
-	matchIDStr := c.Param("matchId")
+	matchIDStr := c.Param("id")
 	matchID, err := strconv.ParseUint(matchIDStr, 10, 64)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
@@ -276,15 +276,15 @@ func (h *LineupHandler) GetLineupsByMatchID(c *gin.Context) {
 // @Tags lineups
 // @Accept json
 // @Produce json
-// @Param matchId path int true "Match ID"
+// @Param id path int true "Match ID"
 // @Success 200 {array} dto.LineupResponse
 // @Failure 400 {object} helper.AppError "Invalid match ID"
 // @Failure 404 {object} helper.AppError "Lineup not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Security BearerAuth
-// @Router /lineups/match/{matchId}/starting [get]
+// @Router /lineups/match/{id}/starting [get]
 func (h *LineupHandler) GetStartingLineupsByMatchID(c *gin.Context) {
-	matchIDStr := c.Param("matchId")
+	matchIDStr := c.Param("id")
 	matchID, err := strconv.ParseUint(matchIDStr, 10, 64)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
@@ -310,15 +310,15 @@ func (h *LineupHandler) GetStartingLineupsByMatchID(c *gin.Context) {
 // @Tags lineups
 // @Accept json
 // @Produce json
-// @Param matchId path int true "Match ID"
+// @Param id path int true "Match ID"
 // @Success 200 {array} dto.LineupResponse
 // @Failure 400 {object} helper.AppError "Invalid match ID"
 // @Failure 404 {object} helper.AppError "Lineup not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Security BearerAuth
-// @Router /lineups/match/{matchId}/substitutes [get]
+// @Router /lineups/match/{id}/substitutes [get]
 func (h *LineupHandler) GetSubstitutesLineupsByMatchID(c *gin.Context) {
-	matchIDStr := c.Param("matchId")
+	matchIDStr := c.Param("id")
 	matchID, err := strconv.ParseUint(matchIDStr, 10, 64)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
@@ -344,15 +344,15 @@ func (h *LineupHandler) GetSubstitutesLineupsByMatchID(c *gin.Context) {
 // @Tags lineups
 // @Accept json
 // @Produce json
-// @Param playerId path int true "Player ID"
+// @Param id path int true "Player ID"
 // @Success 200 {array} dto.LineupResponse
 // @Failure 400 {object} helper.AppError "Invalid player ID"
 // @Failure 404 {object} helper.AppError "Lineup not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Security BearerAuth
-// @Router /lineups/player/{playerId} [get]
+// @Router /players/{id}/lineups [get]
 func (h *LineupHandler) GetLineupsByPlayerID(c *gin.Context) {
-	playerIDStr := c.Param("playerId")
+	playerIDStr := c.Param("id")
 	playerID, err := strconv.ParseUint(playerIDStr, 10, 64)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))

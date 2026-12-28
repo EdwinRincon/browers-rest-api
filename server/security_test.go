@@ -104,6 +104,7 @@ func newApp(t *testing.T) *app {
 	s := NewServer()
 	services := initializeServices(&Repositories{
 		User: store, Role: roleStore{}, Authentication: persistence.NewAuthenticationRepository(s.JWTSecret),
+		Lineup: lineupStore{}, Match: matchStore{}, Player: playerStore{},
 	})
 	initializeRoutes(s.Router, initializeHandlers(services), services)
 	return &app{T: t, router: s.Router, services: services, store: store, logs: logs}
