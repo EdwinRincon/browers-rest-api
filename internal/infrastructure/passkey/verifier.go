@@ -30,6 +30,8 @@ func NewVerifier(origin, domainName, displayName string) (*Verifier, error) {
 			RequireResidentKey: &requireResidentKey,
 			UserVerification:   protocol.VerificationRequired,
 		},
+		// Some clients return outputs that nobody requested, such as credProps on Windows. None is used.
+		ExtensionsUnsolicitedOutputPolicy: protocol.UnsolicitedOutputPolicyIgnore,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure passkeys: %w", err)

@@ -117,10 +117,11 @@ func newTestDB(t *testing.T) *gorm.DB {
 
 // device holds one passkey, like a phone.
 type device struct {
-	origin        string
-	domain        string
-	authenticator virtualwebauthn.Authenticator
-	credential    virtualwebauthn.Credential
+	origin           string
+	domain           string
+	authenticator    virtualwebauthn.Authenticator
+	credential       virtualwebauthn.Credential
+	extensionOutputs map[string]any
 }
 
 func newDevice() *device {
@@ -158,6 +159,24 @@ func decode[T any](c *club, w *httptest.ResponseRecorder, status int) T {
 	return response.Data
 }
 
+// answer adds the extension outputs of the device to its response.
+func (d *device) answer(c *club, response string) json.RawMessage {
+	c.Helper()
+	if d.extensionOutputs == nil {
+		return json.RawMessage(response)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(response), &fields); err != nil {
+		c.Fatal(err)
+	}
+	fields["clientExtensionResults"] = d.extensionOutputs
+	changed, err := json.Marshal(fields)
+	if err != nil {
+		c.Fatal(err)
+	}
+	return changed
+}
+
 // create makes the device answer a registration.
 func (d *device) create(c *club, ceremony dto.CeremonyResponse) dto.RegisterPasskeyRequest {
 	c.Helper()
@@ -167,7 +186,7 @@ func (d *device) create(c *club, ceremony dto.CeremonyResponse) dto.RegisterPass
 	}
 	d.authenticator.Options.UserHandle = []byte(options.UserID)
 	response := virtualwebauthn.CreateAttestationResponse(d.party(), d.authenticator, d.credential, *options)
-	return dto.RegisterPasskeyRequest{ChallengeID: ceremony.ChallengeID, Credential: json.RawMessage(response), Name: "Phone"}
+	return dto.RegisterPasskeyRequest{ChallengeID: ceremony.ChallengeID, Credential: d.answer(c, response), Name: "Phone"}
 }
 
 // sign makes the device answer a login.
@@ -178,7 +197,7 @@ func (d *device) sign(c *club, ceremony dto.CeremonyResponse) dto.FinishLoginReq
 		c.Fatal(err)
 	}
 	response := virtualwebauthn.CreateAssertionResponse(d.party(), d.authenticator, d.credential, *options)
-	return dto.FinishLoginRequest{ChallengeID: ceremony.ChallengeID, Credential: json.RawMessage(response)}
+	return dto.FinishLoginRequest{ChallengeID: ceremony.ChallengeID, Credential: d.answer(c, response)}
 }
 
 func (c *club) inviteAdmin(email string) string {
@@ -282,6 +301,16 @@ func TestInvitedMemberLogsInWithAPasskeyAndHasNoAdminAccess(t *testing.T) {
 	if logs := c.logs.String(); strings.Contains(logs, invitation) || strings.Contains(logs, member) || strings.Contains(logs, "ana@example.com") {
 		t.Error("the logs contain a secret or an email address")
 	}
+}
+
+func TestUnrequestedExtensionOutputsAreIgnored(t *testing.T) {
+	c := newClub(t)
+	d := newDevice()
+	// Windows adds this one on its own
+	d.extensionOutputs = map[string]any{"credProps": map[string]any{"rk": true}}
+
+	c.session(c.redeem(c.inviteAdmin("admin@example.com"), d))
+	c.session(c.logIn(d))
 }
 
 func TestInvitationWorksOnce(t *testing.T) {
