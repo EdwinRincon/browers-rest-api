@@ -17,8 +17,9 @@ type GoalResponse struct {
 
 // LiveMatchResponse is the state of a match, sent whenever it changes.
 type LiveMatchResponse struct {
-	Status    string         `json:"status"`
-	HomeGoals uint8          `json:"home_goals"`
-	AwayGoals uint8          `json:"away_goals"`
-	Goals     []GoalResponse `json:"goals"`
+	Status    string           `json:"status"`
+	HomeGoals uint8            `json:"home_goals"`
+	AwayGoals uint8            `json:"away_goals"`
+	Goals     []GoalResponse   `json:"goals"`
+	Cameras   []CameraResponse `json:"cameras"`
 }

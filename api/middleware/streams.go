@@ -19,7 +19,7 @@ const (
 func StreamLimitMiddleware() gin.HandlerFunc {
 	streams := newStreamLimiter(maxStreams, maxClientStreams)
 	return func(c *gin.Context) {
-		client := clientNetwork(c.ClientIP())
+		client := ClientNetwork(c.ClientIP())
 		if !streams.open(client) {
 			helper.WriteErrorResponse(c, helper.NewTooManyRequestsError())
 			c.Abort()

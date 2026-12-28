@@ -19,7 +19,16 @@ func (m *LiveMatchHTTPMapper) DomainToDTO(live *domain.LiveMatch) dto.LiveMatchR
 		HomeGoals: live.Match.HomeGoals,
 		AwayGoals: live.Match.AwayGoals,
 		Goals:     m.GoalsToDTO(live.Goals),
+		Cameras:   m.camerasToDTO(live.Cameras),
 	}
+}
+
+func (m *LiveMatchHTTPMapper) camerasToDTO(cameras []domain.Broadcast) []dto.CameraResponse {
+	response := make([]dto.CameraResponse, len(cameras))
+	for i, camera := range cameras {
+		response[i] = dto.CameraResponse{ID: camera.ID, Name: camera.Name}
+	}
+	return response
 }
 
 func (m *LiveMatchHTTPMapper) GoalsToDTO(goals []domain.Goal) []dto.GoalResponse {

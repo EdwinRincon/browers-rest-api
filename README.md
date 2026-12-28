@@ -46,6 +46,8 @@ The API listens on `http://localhost:5050` and, in development, serves its docum
 | `JWT_SECRET_FILE` | Yes      | File that holds the signing secret, of at least 32 bytes                    |
 | `WEBSITE_SECRET_FILE` | No | File that holds the secret, of at least 32 bytes, that the website also has in `WEBSITE_SECRET`. With it, the request limits apply to each visitor of the website |
 | `VAPID_PRIVATE_KEY_FILE` | No | File that holds the key that signs the notifications, created with `openssl rand -base64 32`. Without it, there are none. Changing it cancels every subscription |
+| `CLOUDFLARE_REALTIME_SECRET_FILE` | No | File that holds the secret of an application of Cloudflare Realtime, which delivers the cameras. Without it, there are none |
+| `CLOUDFLARE_REALTIME_APP_ID` | With the secret | ID of that application |
 | `WEB_ORIGIN`      | Yes      | Scheme and host of the website. Passkeys belong to its domain               |
 | `PORT`            | No       | Port of the server, `5050` by default                                       |
 | `GIN_MODE`        | No       | `debug` for local development. Any other value uses the production settings |

@@ -46,7 +46,7 @@ func TestLiveMatchTellsItsFollowers(t *testing.T) {
 		ctx := context.Background()
 		feed, sender := &feedStore{}, newSentNotices()
 		subscriptions := &subscriptionStore{saved: []domain.PushSubscription{browser("/a"), browser("/gone")}}
-		live := NewLiveMatchDomainService(&matchStore{}, &liveStore{}, feed, NewNotificationDomainService(subscriptions, sender))
+		live := NewLiveMatchDomainService(&matchStore{}, &liveStore{}, noCameras{}, feed, NewNotificationDomainService(subscriptions, sender))
 
 		scorer := uint64(9)
 		steps := []struct {
@@ -82,7 +82,7 @@ func TestLiveMatchTellsItsFollowers(t *testing.T) {
 func TestLiveMatchRules(t *testing.T) {
 	ctx := context.Background()
 	feed := &feedStore{}
-	live := NewLiveMatchDomainService(&matchStore{}, &liveStore{}, feed, NewNotificationDomainService(nil, nil))
+	live := NewLiveMatchDomainService(&matchStore{}, &liveStore{}, noCameras{}, feed, NewNotificationDomainService(nil, nil))
 	player := uint64(9)
 	for name, tt := range map[string]struct {
 		err, want error
@@ -101,4 +101,10 @@ func TestLiveMatchRules(t *testing.T) {
 	if len(feed.published) != 0 {
 		t.Errorf("published %d changes that did not happen", len(feed.published))
 	}
+}
+
+type noCameras struct{ domain.BroadcastRepository }
+
+func (noCameras) GetOpenBroadcasts(context.Context, *uint64) ([]domain.Broadcast, error) {
+	return nil, nil
 }

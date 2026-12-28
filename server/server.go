@@ -26,6 +26,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/passkey"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/push"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/video"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"github.com/EdwinRincon/browersfc-api/pkg/validation"
 )
@@ -36,6 +37,9 @@ type Server struct {
 	JWTSecret []byte
 	Web       config.Web
 	liveFeed  *live.Hub
+
+	// sweep enforces the limits that depend on time
+	sweep func(ctx context.Context)
 }
 
 // General data of the Swagger docs:
@@ -72,6 +76,8 @@ type Repositories struct {
 	LiveFeed        domain.LiveFeed
 	Subscription    domain.PushSubscriptionRepository
 	PushSender      domain.PushSender // nil without notifications
+	Broadcast       domain.BroadcastRepository
+	VideoServer     domain.VideoServer // nil without cameras
 }
 
 // Services contains the domain services, which implement the business rules.
@@ -90,6 +96,7 @@ type Services struct {
 	ArticleDomain        *domainservice.ArticleDomainService
 	LiveMatchDomain      *domainservice.LiveMatchDomainService
 	NotificationDomain   *domainservice.NotificationDomainService
+	BroadcastDomain      *domainservice.BroadcastDomainService
 }
 
 // Handlers contains HTTP adapters (driving adapters).
@@ -107,6 +114,7 @@ type Handlers struct {
 	Article      *handler.ArticleHandler
 	LiveMatch    *handler.LiveMatchHandler
 	Notification *handler.NotificationHandler
+	Broadcast    *handler.BroadcastHandler
 }
 
 // NewServer creates and configures a new server instance with middleware and security settings.
@@ -179,7 +187,9 @@ func (s *Server) SetupRouter() {
 	repositories := initializeRepositories(db, s.JWTSecret, verifier)
 	repositories.LiveFeed = s.liveFeed
 	repositories.PushSender = newPushSender(s.Web)
+	repositories.VideoServer = newVideoServer()
 	services := initializeServices(repositories)
+	s.sweep = services.BroadcastDomain.Sweep
 	handlers := initializeHandlers(services, s.Web)
 
 	// Configurar las rutas
@@ -196,6 +206,10 @@ func (s *Server) Start() {
 	// Configurar el servidor HTTP con tiempos de espera para seguridad
 	server := createHTTPServer(s.Port, s.Router)
 	server.RegisterOnShutdown(s.liveFeed.Close)
+
+	sweeping, stopSweeping := context.WithCancel(context.Background())
+	defer stopSweeping()
+	go repeat(sweeping, sweepInterval, s.sweep)
 
 	// Iniciar el servidor en una goroutine
 	go startServer(server)
@@ -228,6 +242,7 @@ func initializeRepositories(db *gorm.DB, jwtSecret []byte, verifier domain.Passk
 		PasskeyVerifier: verifier,
 		LiveMatch:       persistence.NewLiveMatchRepository(db),
 		Subscription:    persistence.NewPushSubscriptionRepository(db),
+		Broadcast:       persistence.NewBroadcastRepository(db),
 	}
 }
 
@@ -241,7 +256,7 @@ func initializeServices(repos *Repositories) *Services {
 	playerDomainService := domainservice.NewPlayerDomainService(repos.Player)
 	squadMemberDomainService := domainservice.NewSquadMemberDomainService(repos.SquadMember)
 	notificationDomainService := domainservice.NewNotificationDomainService(repos.Subscription, repos.PushSender)
-	liveMatchDomainService := domainservice.NewLiveMatchDomainService(repos.Match, repos.LiveMatch, repos.LiveFeed, notificationDomainService)
+	liveMatchDomainService := domainservice.NewLiveMatchDomainService(repos.Match, repos.LiveMatch, repos.Broadcast, repos.LiveFeed, notificationDomainService)
 	matchDomainService := domainservice.NewMatchDomainService(repos.Match, repos.SquadMember, liveMatchDomainService)
 	articleDomainService := domainservice.NewArticleDomainService(repos.Article, repos.Season)
 	authenticationDomainService := domainservice.NewAuthenticationDomainService(repos.Authentication, repos.User)
@@ -261,6 +276,7 @@ func initializeServices(repos *Repositories) *Services {
 		ArticleDomain:        articleDomainService,
 		LiveMatchDomain:      liveMatchDomainService,
 		NotificationDomain:   notificationDomainService,
+		BroadcastDomain:      domainservice.NewBroadcastDomainService(repos.Match, repos.Broadcast, repos.VideoServer, liveMatchDomainService),
 	}
 }
 
@@ -279,6 +295,7 @@ func initializeHandlers(services *Services, web config.Web) *Handlers {
 		Match:        handler.NewMatchHandler(services.MatchDomain),
 		LiveMatch:    handler.NewLiveMatchHandler(services.LiveMatchDomain),
 		Notification: handler.NewNotificationHandler(services.NotificationDomain),
+		Broadcast:    handler.NewBroadcastHandler(services.BroadcastDomain),
 		Statistics:   handler.NewStatisticsHandler(services.StatisticsDomain),
 	}
 }
@@ -300,6 +317,7 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	router.InitializeArticleRoutes(r, handlers.Article, authService)
 	router.InitializeMatchRoutes(r, handlers.Match, authService)
 	router.InitializeLiveMatchRoutes(r, handlers.LiveMatch, authService)
+	router.InitializeBroadcastRoutes(r, handlers.Broadcast, authService)
 	router.InitializeNotificationRoutes(r, handlers.Notification)
 	router.InitializeStatisticsRoutes(r, handlers.Statistics)
 }
@@ -366,6 +384,20 @@ func newPushSender(web config.Web) domain.PushSender {
 	return sender
 }
 
+// newVideoServer returns nil, without cameras, when they are not configured.
+func newVideoServer() domain.VideoServer {
+	cameras, err := config.GetCameras()
+	if err != nil {
+		slog.Error("Failed to configure the cameras", "error", err)
+		os.Exit(1)
+	}
+	if cameras == nil {
+		slog.Warn("CLOUDFLARE_REALTIME_SECRET_FILE is not set: there are no cameras")
+		return nil
+	}
+	return video.NewCloudflare(cameras.AppID, cameras.Secret)
+}
+
 // getDBConnection establishes and returns a database connection.
 func getDBConnection() *gorm.DB {
 	db, err := orm.GetDBInstance()
@@ -403,6 +435,23 @@ func createHTTPServer(port string, handler http.Handler) *http.Server {
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ReadHeaderTimeout: 5 * time.Second,
+	}
+}
+
+// sweepInterval is how late a time limit can apply.
+const sweepInterval = 15 * time.Second
+
+// repeat runs a task until the context ends. A slow run delays the next one.
+func repeat(ctx context.Context, interval time.Duration, task func(ctx context.Context)) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			task(ctx)
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 

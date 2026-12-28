@@ -35,6 +35,24 @@ type Match struct {
 	MVPPlayer *Player
 }
 
+const (
+	// Followers may arrive before the match starts, and it may start late.
+	earlyFollowers = 30 * time.Minute
+	lateStart      = 3 * time.Hour
+)
+
+// IsOnAir reports whether a match is in play or about to start: when it has cameras and chat.
+func (m *Match) IsOnAir(now time.Time) bool {
+	switch m.Status {
+	case "in_progress":
+		return true
+	case "scheduled", "postponed":
+		return !now.Before(m.Kickoff.Add(-earlyFollowers)) && !now.After(m.Kickoff.Add(lateStart))
+	default:
+		return false
+	}
+}
+
 // IsValid performs basic domain validation for the match.
 func (m *Match) IsValid() bool {
 	return m.HomeTeamID > 0 && m.AwayTeamID > 0 && m.SeasonID > 0 && m.HomeTeamID != m.AwayTeamID

@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
 	"github.com/EdwinRincon/browersfc-api/api/dto"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 )
@@ -93,14 +93,19 @@ func (h *LiveMatchHandler) Stream(c *gin.Context) {
 	if !stream.send(h.mapper.DomainToDTO(current)) {
 		return
 	}
+	follow(c, stream, changes, func(live domain.LiveMatch) any { return h.mapper.DomainToDTO(&live) })
+}
+
+// follow sends each change until the client leaves, the changes end or the connection is old.
+func follow[T any](c *gin.Context, stream *eventStream, changes <-chan T, toDTO func(T) any) {
 	end := time.After(streamDuration)
 	ping := time.NewTicker(pingInterval)
 	defer ping.Stop()
 	for {
 		sent := true
 		select {
-		case live, open := <-changes:
-			sent = open && stream.send(h.mapper.DomainToDTO(&live))
+		case change, open := <-changes:
+			sent = open && stream.send(toDTO(change))
 		case <-ping.C:
 			sent = stream.write(": ping\n\n")
 		case <-end:
@@ -132,7 +137,7 @@ func newEventStream(c *gin.Context) *eventStream {
 	return stream
 }
 
-func (s *eventStream) send(data dto.LiveMatchResponse) bool {
+func (s *eventStream) send(data any) bool {
 	encoded, err := json.Marshal(data)
 	return err == nil && s.write(fmt.Sprintf("data: %s\n\n", encoded))
 }
@@ -222,9 +227,8 @@ func (h *LiveMatchHandler) AddGoal(c *gin.Context) {
 // @Router /admin/matches/{id}/goals/{goal_id} [delete]
 // @Security BearerAuth
 func (h *LiveMatchHandler) UndoGoal(c *gin.Context) {
-	goalID, err := strconv.ParseUint(c.Param("goal_id"), 10, idBits)
-	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("goal_id", "Invalid goal ID"))
+	goalID, ok := readPathID(c, "goal_id", "goal")
+	if !ok {
 		return
 	}
 	h.change(c, func(ctx context.Context, id uint64) error {

@@ -20,12 +20,18 @@ type noGoals struct{ domain.LiveMatchRepository }
 
 func (noGoals) GetGoals(context.Context, uint64) ([]domain.Goal, error) { return nil, nil }
 
+type noCameras struct{ domain.BroadcastRepository }
+
+func (noCameras) GetOpenBroadcasts(context.Context, *uint64) ([]domain.Broadcast, error) {
+	return nil, nil
+}
+
 // The server closes slow requests, but a match lasts longer than its timeouts.
 func TestStreamOutlivesTheTimeoutsOfTheServer(t *testing.T) {
 	const timeout = 200 * time.Millisecond
 	matches := &fakeMatches{stored: domain.Match{ID: 7, Status: "in_progress", HomeGoals: 1}}
 	hub := live.NewHub()
-	service := domainservice.NewLiveMatchDomainService(matches, noGoals{}, hub, domainservice.NewNotificationDomainService(nil, nil))
+	service := domainservice.NewLiveMatchDomainService(matches, noGoals{}, noCameras{}, hub, domainservice.NewNotificationDomainService(nil, nil))
 
 	router := gin.New()
 	router.GET("/matches/:id/live", NewLiveMatchHandler(service).Stream)
@@ -53,7 +59,7 @@ func TestStreamOutlivesTheTimeoutsOfTheServer(t *testing.T) {
 		return line
 	}
 
-	if first := next(); !strings.Contains(first, `"home_goals":1,"away_goals":0,"goals":[]`) {
+	if first := next(); !strings.Contains(first, `"home_goals":1,"away_goals":0,"goals":[],"cameras":[]`) {
 		t.Errorf("first event = %s", first)
 	}
 	time.Sleep(3 * timeout)

@@ -29,4 +29,12 @@ var (
 	ErrNotificationsDisabled = errors.New("notifications are not configured")
 	ErrSubscriptionGone      = errors.New("the browser cancelled the subscription")
 	ErrTooManySubscriptions  = errors.New("too many subscriptions")
+
+	ErrMatchNotOnAir    = errors.New("the match is not in play nor about to start")
+	ErrCamerasDisabled  = errors.New("the cameras are not configured")
+	ErrVideoUnavailable = errors.New("the video server does not work")
+	ErrTooManyCameras   = errors.New("the match has too many cameras")
+	ErrTooManyViewers   = errors.New("too many viewers")
+	ErrVideoQuota       = errors.New("the video of the month is used up")
+	ErrNotOwner         = errors.New("it belongs to another person")
 )

@@ -50,7 +50,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("migrate: %v", migrateErr)
 	}
 	if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-		squad_members, match_players, passkeys, invitations, auth_challenges, goals, push_subscriptions RESTART IDENTITY`).Error; err != nil {
+		squad_members, match_players, passkeys, invitations, auth_challenges, goals, broadcasts, push_subscriptions RESTART IDENTITY`).Error; err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	return db

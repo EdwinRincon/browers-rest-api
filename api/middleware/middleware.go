@@ -152,6 +152,12 @@ func RecentLoginMiddleware() gin.HandlerFunc {
 	}
 }
 
+// UserID returns the user of a request that passed JwtAuthMiddleware.
+func UserID(c *gin.Context) string { return c.GetString(userIDKey) }
+
+// IsAdmin reports whether the user of a request that passed JwtAuthMiddleware is an administrator.
+func IsAdmin(c *gin.Context) bool { return c.GetString(roleKey) == domain.RoleAdmin }
+
 // SecurityHeadersMiddleware returns a middleware function that sets various security headers.
 //
 // X-Frame-Options: Prevents clickjacking attacks.

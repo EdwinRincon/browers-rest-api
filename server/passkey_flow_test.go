@@ -105,7 +105,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		}
 	})
 	db := open(u.String())
-	if err := db.Exec("TRUNCATE roles, users, players, passkeys, invitations, auth_challenges RESTART IDENTITY CASCADE").Error; err != nil {
+	if err := db.Exec("TRUNCATE roles, users, players, passkeys, invitations, auth_challenges, broadcasts RESTART IDENTITY CASCADE").Error; err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	if err := orm.EnsureRoles(db); err != nil {

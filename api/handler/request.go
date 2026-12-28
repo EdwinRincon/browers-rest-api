@@ -45,9 +45,13 @@ func readListParams(c *gin.Context, defaultSort, defaultOrder string, maxSize in
 
 // readID reads the ID in the path. It answers the request and returns false if it is invalid.
 func readID(c *gin.Context, resource string) (uint64, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, idBits)
+	return readPathID(c, "id", resource)
+}
+
+func readPathID(c *gin.Context, name, resource string) (uint64, bool) {
+	id, err := strconv.ParseUint(c.Param(name), 10, idBits)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid "+resource+" ID"))
+		helper.WriteErrorResponse(c, helper.NewBadRequestError(name, "Invalid "+resource+" ID"))
 		return 0, false
 	}
 	return id, true
@@ -116,6 +120,20 @@ func domainError(err error, resource string) *helper.AppError {
 		return helper.NewRuleConflictError(helper.ReasonScoreChanged, "The goals have changed since they were read")
 	case errors.Is(err, domain.ErrPlayerNotInMatch):
 		return helper.NewRuleConflictError(helper.ReasonPlayerNotInMatch, "The player is not in the lineup of the match")
+	case errors.Is(err, domain.ErrMatchNotOnAir):
+		return helper.NewRuleConflictError(helper.ReasonMatchNotOnAir, "The match is not in play nor about to start")
+	case errors.Is(err, domain.ErrTooManyCameras):
+		return helper.NewRuleConflictError(helper.ReasonTooManyCameras, fmt.Sprintf("The match already has %d cameras", domain.MaxCameras))
+	case errors.Is(err, domain.ErrTooManyViewers):
+		return helper.NewRuleConflictError(helper.ReasonTooManyViewers, "There is no room for more viewers")
+	case errors.Is(err, domain.ErrVideoQuota):
+		return helper.NewRuleConflictError(helper.ReasonVideoQuota, "The video of this month is used up")
+	case errors.Is(err, domain.ErrNotOwner):
+		return helper.NewForbiddenError("It belongs to another person")
+	case errors.Is(err, domain.ErrCamerasDisabled):
+		return helper.NewUnavailableError(helper.ReasonCamerasDisabled, "The cameras are not configured")
+	case errors.Is(err, domain.ErrVideoUnavailable):
+		return helper.NewUnavailableError(helper.ReasonVideoUnavailable, "The video server does not work")
 	default:
 		return helper.NewInternalServerError(err)
 	}

@@ -18,8 +18,9 @@ type Goal struct {
 
 // LiveMatch is what the followers of a match see.
 type LiveMatch struct {
-	Match *Match
-	Goals []Goal // In the order they were scored
+	Match   *Match
+	Goals   []Goal      // In the order they were scored
+	Cameras []Broadcast // The open ones
 }
 
 // LiveMatchRepository changes a match while it is played. Each method checks the status of the

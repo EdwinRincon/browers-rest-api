@@ -180,6 +180,18 @@ func TestOnlyAdministratorsRunTheMatches(t *testing.T) {
 	}
 }
 
+func TestOnlyTheTeamUsesTheCameras(t *testing.T) {
+	a := newApp(t)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/api/matches/1/cameras"},
+		{http.MethodDelete, "/api/cameras/1"},
+	} {
+		a.wantStatus(a.do(route.method, route.path, "", nil), http.StatusUnauthorized)
+	}
+	// The team can use them, but this server has none
+	a.wantStatus(a.do(http.MethodDelete, "/api/cameras/1", a.token(teamID), nil), http.StatusServiceUnavailable)
+}
+
 func TestRoleChangeAppliesToExistingTokens(t *testing.T) {
 	a := newApp(t)
 	token := a.token(adminID)

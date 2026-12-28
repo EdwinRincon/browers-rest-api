@@ -16,6 +16,7 @@ const publishTimeout = 5 * time.Second
 type LiveMatchDomainService struct {
 	matches       domain.MatchRepository
 	live          domain.LiveMatchRepository
+	broadcasts    domain.BroadcastRepository
 	feed          domain.LiveFeed
 	notifications *NotificationDomainService
 
@@ -23,8 +24,8 @@ type LiveMatchDomainService struct {
 	publishing sync.Mutex
 }
 
-func NewLiveMatchDomainService(matches domain.MatchRepository, live domain.LiveMatchRepository, feed domain.LiveFeed, notifications *NotificationDomainService) *LiveMatchDomainService {
-	return &LiveMatchDomainService{matches: matches, live: live, feed: feed, notifications: notifications}
+func NewLiveMatchDomainService(matches domain.MatchRepository, live domain.LiveMatchRepository, broadcasts domain.BroadcastRepository, feed domain.LiveFeed, notifications *NotificationDomainService) *LiveMatchDomainService {
+	return &LiveMatchDomainService{matches: matches, live: live, broadcasts: broadcasts, feed: feed, notifications: notifications}
 }
 
 // Current returns the state of any match.
@@ -40,7 +41,11 @@ func (s *LiveMatchDomainService) Current(ctx context.Context, matchID uint64) (*
 	if err != nil {
 		return nil, err
 	}
-	return &domain.LiveMatch{Match: match, Goals: goals}, nil
+	cameras, err := s.broadcasts.GetOpenBroadcasts(ctx, &matchID)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.LiveMatch{Match: match, Goals: goals, Cameras: cameras}, nil
 }
 
 // Follow returns the changes of a match from now on. See domain.LiveFeed.
@@ -70,7 +75,8 @@ func (s *LiveMatchDomainService) Finish(ctx context.Context, matchID uint64) err
 	return nil
 }
 
-// AddGoal notes a goal after the last one that the administrator has seen, zero if none. Only the goals of the club can have a scorer, from its lineup.
+// AddGoal notes a goal after the last one that the administrator has seen, zero if none. Only
+// the goals of the club can have a scorer, from its lineup.
 func (s *LiveMatchDomainService) AddGoal(ctx context.Context, matchID, teamID uint64, playerID *uint64, lastGoalID uint64) error {
 	match, err := s.clubMatch(ctx, matchID)
 	if err != nil {

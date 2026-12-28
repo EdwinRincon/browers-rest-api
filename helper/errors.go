@@ -92,6 +92,13 @@ const (
 	ReasonPlayerNotInMatch    = "player_not_in_match"
 
 	ReasonTooManySubscriptions = "too_many_subscriptions"
+
+	ReasonMatchNotOnAir    = "match_not_on_air"
+	ReasonCamerasDisabled  = "cameras_disabled"
+	ReasonVideoUnavailable = "video_unavailable"
+	ReasonTooManyCameras   = "too_many_cameras"
+	ReasonTooManyViewers   = "too_many_viewers"
+	ReasonVideoQuota       = "video_quota"
 )
 
 // NewRecentLoginRequiredError creates a user-safe 403 error for operations that need a recent login
@@ -131,6 +138,13 @@ func NewConflictError(resource string, detail string) *AppError {
 // NewTooManyRequestsError creates a user-safe 429 error
 func NewTooManyRequestsError() *AppError {
 	return newAppError(http.StatusTooManyRequests, "Too many requests", withDetail("Try again in a minute"), safe())
+}
+
+// NewUnavailableError creates a user-safe 503 error for a part of the API that does not work now
+func NewUnavailableError(reason, detail string) *AppError {
+	err := newAppError(http.StatusServiceUnavailable, "Service unavailable", withDetail(detail), safe())
+	err.Reason = reason
+	return err
 }
 
 // NewInternalServerError creates a 500 error that logs but doesn't expose details

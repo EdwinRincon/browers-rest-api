@@ -33,7 +33,7 @@ func RateLimitMiddleware() gin.HandlerFunc {
 	website := newRateLimiter(maxWebsiteRequests)
 
 	return func(c *gin.Context) {
-		client := clientNetwork(c.ClientIP())
+		client := ClientNetwork(c.ClientIP())
 		now := time.Now()
 		var allowed bool
 		switch {
@@ -87,8 +87,8 @@ func (l *rateLimiter) allow(client string, now time.Time) bool {
 	return true
 }
 
-// clientNetwork groups the IPv6 addresses by /64, because one client usually has a whole one.
-func clientNetwork(ip string) string {
+// ClientNetwork groups the IPv6 addresses by /64, because one client usually has a whole one.
+func ClientNetwork(ip string) string {
 	addr, err := netip.ParseAddr(ip)
 	if err != nil || addr.Unmap().Is4() {
 		return ip

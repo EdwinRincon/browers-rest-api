@@ -110,8 +110,8 @@ func TestClientNetworkGroupsIPv6(t *testing.T) {
 	for ip, want := range map[string]string{
 		"198.51.100.1": "198.51.100.1", "2001:db8::1": "2001:db8::/64", "2001:db8::ffff:2": "2001:db8::/64", "": "",
 	} {
-		if got := clientNetwork(ip); got != want {
-			t.Errorf("clientNetwork(%q) = %q, want %q", ip, got, want)
+		if got := ClientNetwork(ip); got != want {
+			t.Errorf("ClientNetwork(%q) = %q, want %q", ip, got, want)
 		}
 	}
 }

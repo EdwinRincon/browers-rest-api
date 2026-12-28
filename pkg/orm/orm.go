@@ -89,7 +89,7 @@ func accountModels() []any {
 func leagueModels() []any {
 	return []any{
 		&model.Season{}, &model.Team{}, &model.Player{}, &model.SquadMember{},
-		&model.Match{}, &model.MatchPlayer{}, &model.Goal{}, &model.Article{},
+		&model.Match{}, &model.MatchPlayer{}, &model.Goal{}, &model.Broadcast{}, &model.Article{},
 	}
 }
 

@@ -77,6 +77,27 @@ func GetWebsiteSecret() ([]byte, error) {
 	return []byte(secret), nil
 }
 
+// Cameras identifies the application of the club in Cloudflare Realtime.
+type Cameras struct {
+	AppID, Secret string
+}
+
+// GetCameras returns nil if there is no secret: the API works without cameras.
+func GetCameras() (*Cameras, error) {
+	if os.Getenv("CLOUDFLARE_REALTIME_SECRET_FILE") == "" {
+		return nil, nil
+	}
+	secret, err := readSecret("CLOUDFLARE_REALTIME_SECRET_FILE")
+	if err != nil {
+		return nil, err
+	}
+	appID := os.Getenv("CLOUDFLARE_REALTIME_APP_ID")
+	if appID == "" {
+		return nil, errors.New("CLOUDFLARE_REALTIME_APP_ID is not set")
+	}
+	return &Cameras{AppID: appID, Secret: secret}, nil
+}
+
 // GetVAPIDPrivateKey returns the key that signs the notifications, or nil if there is none: the
 // API works without notifications. Browsers accept only those signed with the key they
 // subscribed with, so changing it cancels every subscription.
