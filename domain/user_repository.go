@@ -15,4 +15,6 @@ type UserRepository interface {
 	GetPaginatedUsers(ctx context.Context, sort string, order string, page int, pageSize int) ([]User, int64, error)
 	UpdateUser(ctx context.Context, id string, user *User) error
 	DeleteUser(ctx context.Context, id string) error
+	// RevokeSessions invalidates every token issued to the user so far
+	RevokeSessions(ctx context.Context, id string) error
 }

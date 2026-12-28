@@ -23,7 +23,6 @@ import (
 	"github.com/EdwinRincon/browersfc-api/domain"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
-	"github.com/EdwinRincon/browersfc-api/pkg/jwt"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 )
 
@@ -50,11 +49,8 @@ type Repositories struct {
 	Authentication domain.AuthenticationRepository
 }
 
-// Services contains domain services (business rules) and auxiliary application services.
-// Domain services implement core business logic, while application services handle cross-cutting concerns.
+// Services contains the domain services, which implement the business rules.
 type Services struct {
-	// Application services (cross-cutting concerns)
-	JWT *jwt.JWTService
 	// Domain services (core - business rules)
 	AuthenticationDomain *domainservice.AuthenticationDomainService
 	PlayerDomain         *domainservice.PlayerDomainService
@@ -127,8 +123,8 @@ func (s *Server) SetupRouter() {
 	db := getDBConnection()
 
 	// Inicializar componentes
-	repositories := initializeRepositories(db)
-	services := initializeServices(repositories, s.JWTSecret)
+	repositories := initializeRepositories(db, s.JWTSecret)
+	services := initializeServices(repositories)
 	handlers := initializeHandlers(services)
 
 	// Configurar las rutas
@@ -158,13 +154,10 @@ func (s *Server) Start() {
 
 // initializeRepositories creates and configures all repository instances.
 // This represents the driven ports (infrastructure adapters)
-func initializeRepositories(db *gorm.DB) *Repositories {
-	// Create role repository first as it's needed by authentication repository
-	roleRepo := persistence.NewRoleRepository(db)
-
+func initializeRepositories(db *gorm.DB, jwtSecret []byte) *Repositories {
 	return &Repositories{
 		User:           persistence.NewUserRepository(db),
-		Role:           roleRepo,
+		Role:           persistence.NewRoleRepository(db),
 		Team:           persistence.NewTeamRepository(db),
 		Player:         persistence.NewPlayerRepository(db),
 		PlayerTeam:     persistence.NewPlayerTeamRepository(db),
@@ -174,15 +167,12 @@ func initializeRepositories(db *gorm.DB) *Repositories {
 		Match:          persistence.NewMatchRepository(db),
 		TeamStat:       persistence.NewTeamStatsRepository(db),
 		PlayerStat:     persistence.NewPlayerStatsRepository(db),
-		Authentication: persistence.NewAuthenticationRepository(roleRepo),
+		Authentication: persistence.NewAuthenticationRepository(jwtSecret),
 	}
 }
 
-// initializeServices creates and configures domain services and supporting application services.
-// Domain services implement core business logic, while application services handle cross-cutting concerns.
-func initializeServices(repos *Repositories, jwtSecret []byte) *Services {
-	jwtService := jwt.NewJWTService(string(jwtSecret))
-
+// initializeServices creates and configures the domain services.
+func initializeServices(repos *Repositories) *Services {
 	// Create domain services using domain factory (core business logic)
 	roleDomainService := CreateRoleDomainService(repos.Role)
 	seasonDomainService := CreateSeasonDomainService(repos.Season)
@@ -195,11 +185,9 @@ func initializeServices(repos *Repositories, jwtSecret []byte) *Services {
 	teamStatsDomainService := CreateTeamStatsDomainService(repos.TeamStat, repos.Team, repos.Season)
 	playerStatsDomainService := CreatePlayerStatsDomainService(repos.PlayerStat, repos.Player, repos.Match, repos.Season, repos.Team)
 	articleDomainService := CreateArticleDomainService(repos.Article, repos.Season)
-	authenticationDomainService := CreateAuthenticationDomainService(repos.Authentication)
+	authenticationDomainService := CreateAuthenticationDomainService(repos.Authentication, repos.User)
 
 	return &Services{
-		// Application services (cross-cutting concerns)
-		JWT: jwtService,
 		// Domain services (core - business rules)
 		AuthenticationDomain: authenticationDomainService,
 		PlayerDomain:         playerDomainService,

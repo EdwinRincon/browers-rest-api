@@ -6,8 +6,8 @@ import (
 )
 
 // CreateAuthenticationDomainService creates an authentication domain service with repository implementing domain interface
-func CreateAuthenticationDomainService(authRepo domain.AuthenticationRepository) *domainservice.AuthenticationDomainService {
-	return domainservice.NewAuthenticationDomainService(authRepo)
+func CreateAuthenticationDomainService(authRepo domain.AuthenticationRepository, userRepo domain.UserRepository) *domainservice.AuthenticationDomainService {
+	return domainservice.NewAuthenticationDomainService(authRepo, userRepo)
 }
 
 // CreateArticleDomainService creates an article domain service with repository implementing domain interface

@@ -2,74 +2,32 @@ package persistence
 
 import (
 	"context"
+	"fmt"
 
-	"github.com/EdwinRincon/browersfc-api/adapter/mapper"
-	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/pkg/jwt"
 )
 
-// AuthenticationRepository implements domain.AuthenticationRepository interface.
-// It handles the infrastructure concerns for authentication operations.
+// AuthenticationRepository implements domain.AuthenticationRepository with signed JWTs.
 type AuthenticationRepository struct {
-	jwtService     *jwt.JWTService
-	mapper         *mapper.AuthenticationMapper
-	roleRepository domain.RoleRepository
+	jwtService *jwt.JWTService
 }
 
-// NewAuthenticationRepository creates a new AuthenticationRepository instance.
-func NewAuthenticationRepository(roleRepository domain.RoleRepository) *AuthenticationRepository {
-	// Get JWT secret from configuration
-	jwtSecret, err := config.GetJWTSecret()
-	if err != nil {
-		panic("Failed to get JWT secret: " + err.Error())
-	}
-
-	return &AuthenticationRepository{
-		jwtService:     jwt.NewJWTService(string(jwtSecret)),
-		mapper:         mapper.NewAuthenticationMapper(),
-		roleRepository: roleRepository,
-	}
+// NewAuthenticationRepository creates an AuthenticationRepository that signs with the given key.
+func NewAuthenticationRepository(jwtSecret []byte) *AuthenticationRepository {
+	return &AuthenticationRepository{jwtService: jwt.NewJWTService(jwtSecret)}
 }
 
 // GenerateAccessToken creates a new JWT access token for the given user.
-func (r *AuthenticationRepository) GenerateAccessToken(ctx context.Context, user *domain.User) (string, error) {
-	if user == nil {
-		return "", domain.ErrInvalidData
-	}
-
-	// Fetch the actual role name from the database using RoleID
-	role, err := r.roleRepository.GetRoleByID(ctx, user.RoleID)
-	if err != nil {
-		return "", err
-	}
-
-	if role == nil {
-		return "", domain.ErrRecordNotFound
-	}
-
-	// Generate token using the actual role name from database
-	return r.jwtService.GenerateToken(user.Username, role.Name)
+func (r *AuthenticationRepository) GenerateAccessToken(_ context.Context, user *domain.User) (string, error) {
+	return r.jwtService.GenerateToken(user.ID, user.SessionVersion)
 }
 
-// ValidateAccessToken validates a JWT token and returns authentication claims.
-func (r *AuthenticationRepository) ValidateAccessToken(ctx context.Context, token string) (*domain.AuthenticationClaims, error) {
-	if token == "" {
-		return nil, domain.ErrInvalidData
-	}
-
-	// Create validator with JWT secret
-	jwtSecret, err := config.GetJWTSecret()
+// ValidateAccessToken verifies a JWT access token and returns its claims.
+func (r *AuthenticationRepository) ValidateAccessToken(_ context.Context, token string) (*domain.TokenClaims, error) {
+	claims, err := r.jwtService.ValidateToken(token)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidToken, err)
 	}
-
-	validator := jwt.NewTokenValidator(jwtSecret)
-	appClaims, err := validator.ValidateToken(token)
-	if err != nil {
-		return nil, err
-	}
-
-	// Convert JWT claims to domain authentication claims
-	return r.mapper.ToDomainClaims(appClaims), nil
+	return &domain.TokenClaims{UserID: claims.Subject, SessionVersion: claims.SessionVersion}, nil
 }

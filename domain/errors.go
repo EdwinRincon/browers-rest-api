@@ -7,6 +7,7 @@ var (
 	ErrRecordNotFound          = errors.New("record not found")
 	ErrRecordAlreadyExists     = errors.New("record already exists")
 	ErrInvalidData             = errors.New("invalid data")
+	ErrInvalidToken            = errors.New("invalid token")
 	ErrInvalidID               = errors.New("invalid ID")
 	ErrInvalidPaginationParams = errors.New("invalid pagination parameters")
 	ErrInvalidRequestFormat    = errors.New("invalid request format")

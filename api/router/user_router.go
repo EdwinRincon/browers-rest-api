@@ -16,15 +16,16 @@ func InitializeUserRoutes(r *gin.Engine, userHandler *handler.UserHandler, authS
 		{
 			authGroup.GET("/google", userHandler.LoginWithGoogle)
 			authGroup.GET("/google/callback", userHandler.GoogleCallback)
+			authGroup.POST("/logout", middleware.JwtAuthMiddleware(authService), userHandler.Logout)
 		}
 
-		// Protected user routes
+		// Any user can read their own data; other users' data is personal, so admin only
 		users := api.Group("/users")
 		users.Use(middleware.JwtAuthMiddleware(authService))
 		{
 			users.GET("/me", userHandler.GetCurrentUser)
-			users.GET("", userHandler.GetPaginatedUsers)
-			users.GET("/:username", userHandler.GetUserByUsername)
+			users.GET("", middleware.RBACMiddleware(constants.RoleAdmin), userHandler.GetPaginatedUsers)
+			users.GET("/:username", middleware.RBACMiddleware(constants.RoleAdmin), userHandler.GetUserByUsername)
 		}
 
 		// Admin routes

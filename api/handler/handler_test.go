@@ -62,7 +62,7 @@ func (fakeRoles) GetRoleByName(_ context.Context, name string) (*domain.Role, er
 
 func newTestUserHandler(users domain.UserRepository, auth domain.AuthenticationRepository) *UserHandler {
 	return NewUserHandler(
-		domainservice.NewAuthenticationDomainService(auth),
+		domainservice.NewAuthenticationDomainService(auth, users),
 		domainservice.NewUserDomainService(users),
 		domainservice.NewRoleDomainService(fakeRoles{}),
 	)
@@ -261,9 +261,9 @@ func TestGoogleCallbackWritesOneErrorForInvalidState(t *testing.T) {
 }
 
 func TestGoogleCallbackDoesNotRedirectWhenTokenGenerationFails(t *testing.T) {
-	h := newTestUserHandler(fakeUsers{existing: &domain.User{Username: "ana@gmail.com", RoleID: 1}}, failingAuth{})
+	h := newTestUserHandler(fakeUsers{existing: &domain.User{ID: "ana-id", Username: "ana@gmail.com", RoleID: 1}}, failingAuth{})
 	h.googleClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"email":"ana@gmail.com"}`))}, nil
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"email":"ana@gmail.com","email_verified":true}`))}, nil
 	})
 	state, cookies := startOAuthLogin(t, h)
 
@@ -292,4 +292,50 @@ func TestGoogleCallbackFinishesWithinServerWriteTimeout(t *testing.T) {
 		t.Fatalf("user info was never requested; body: %s", w.Body)
 	}
 	assertSingleJSONError(t, w, http.StatusUnauthorized)
+}
+
+func TestGoogleCallbackRequiresVerifiedEmail(t *testing.T) {
+	h := newTestUserHandler(fakeUsers{existing: &domain.User{ID: "ana-id", Username: "ana@gmail.com", RoleID: 1}}, failingAuth{})
+	h.googleClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"email":"ana@gmail.com","email_verified":false}`))}, nil
+	})
+	state, cookies := startOAuthLogin(t, h)
+
+	w := serve(http.MethodGet, "/cb", "/cb?code=x&state="+url.QueryEscape(state), "", h.GoogleCallback, cookies...)
+	assertSingleJSONError(t, w, http.StatusUnauthorized)
+}
+
+func TestLoginCookiesAreSameSiteLax(t *testing.T) {
+	_, cookies := startOAuthLogin(t, newTestUserHandler(fakeUsers{}, nil))
+	for _, c := range cookies {
+		if c.SameSite != http.SameSiteLaxMode {
+			t.Errorf("cookie %s has SameSite %v, want Lax", c.Name, c.SameSite)
+		}
+	}
+}
+
+func TestUpdateUserRejectsUnsafeImageURL(t *testing.T) {
+	h := newTestUserHandler(fakeUsers{}, nil)
+	const id = "/users/7b3c1f0e-8a52-4c1e-9d55-0f3f3a0c9a11"
+	w := serve(http.MethodPut, "/users/:id", id, `{"img_profile":"javascript:alert(1)"}`, h.UpdateUser)
+	assertSingleJSONError(t, w, http.StatusBadRequest)
+}
+
+type pagedLineups struct {
+	domain.LineupRepository
+	pageSize int
+}
+
+func (p *pagedLineups) GetPaginatedLineups(_ context.Context, _, _ string, _, pageSize int) ([]domain.Lineup, int64, error) {
+	p.pageSize = pageSize
+	return nil, 0, nil
+}
+
+func TestLineupPageSizeIsCapped(t *testing.T) {
+	repo := &pagedLineups{}
+	h := NewLineupHandler(domainservice.NewLineupDomainService(repo, nil, nil))
+	serve(http.MethodGet, "/lineups", "/lineups?pageSize=1000000", "", h.GetPaginatedLineups)
+	if repo.pageSize != 10 {
+		t.Errorf("page size = %d, want the default", repo.pageSize)
+	}
 }

@@ -17,8 +17,10 @@ type User struct {
 	ImgBanner  string
 	RoleID     uint64
 	Role       *Role
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// SessionVersion identifies the tokens that are still valid. RevokeSessions changes it.
+	SessionVersion uint64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // IsValid performs comprehensive domain validation for the user.

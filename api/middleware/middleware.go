@@ -3,11 +3,13 @@ package middleware
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/EdwinRincon/browersfc-api/config"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	"github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/EdwinRincon/browersfc-api/pkg/logger"
@@ -17,6 +19,7 @@ import (
 
 // Context keys for storing user information in Gin context
 const (
+	userIDKey    = "user_id"
 	usernameKey  = "username"
 	roleKey      = "role"
 	bearerPrefix = "Bearer "
@@ -51,11 +54,17 @@ func JwtAuthMiddleware(authService *service.AuthenticationDomainService) gin.Han
 		}
 
 		// Validate token using domain service
-		authClaims, err := authService.ValidateAuthentication(c.Request.Context(), tokenString)
+		user, err := authService.Authenticate(c.Request.Context(), tokenString)
+		if err != nil && !errors.Is(err, domain.ErrInvalidToken) {
+			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+			c.Abort()
+			return
+		}
 		if err != nil {
-			// Log detailed error for debugging but return generic message to client
-			logger.Debug(c, "JWT token validation failed",
-				"error", err.Error(),
+			// Log the reason as a security event, but return a generic message to the client
+			logger.Warn(c, "Authentication failed",
+				"event", "authentication_failed",
+				"reason", err.Error(),
 				"ip", c.ClientIP(),
 				"user_agent", c.Request.UserAgent())
 
@@ -64,13 +73,14 @@ func JwtAuthMiddleware(authService *service.AuthenticationDomainService) gin.Han
 			return
 		}
 
-		// Store claims in context using string keys
-		c.Set(usernameKey, authClaims.Username)
-		c.Set(roleKey, authClaims.Role)
+		// Store the identity in context using string keys
+		c.Set(userIDKey, user.ID)
+		c.Set(usernameKey, user.Username)
+		c.Set(roleKey, user.Role)
 
 		logger.Debug(c, "Successfully authenticated request",
-			"username", authClaims.Username,
-			"role", authClaims.Role)
+			"user_id", user.ID,
+			"role", user.Role)
 
 		c.Next()
 	}
@@ -94,14 +104,15 @@ func RBACMiddleware(allowedRoles ...string) gin.HandlerFunc {
 			return
 		}
 
-		username, _ := c.Get(usernameKey)
+		userID := c.GetString(userIDKey)
 
 		// Check if user's role is allowed
 		if slices.Contains(allowedRoles, userRole) {
 			logger.Info(c, "Access granted",
-				"username", username,
+				"event", "access_granted",
+				"user_id", userID,
 				"role", userRole,
-				"path", c.Request.URL.Path,
+				"path", logger.RequestPath(c),
 				"method", c.Request.Method)
 			c.Next()
 			return
@@ -109,10 +120,11 @@ func RBACMiddleware(allowedRoles ...string) gin.HandlerFunc {
 
 		// Log access denied event as warning since it may indicate security issues
 		logger.Warn(c, "Access denied",
-			"username", username,
+			"event", "access_denied",
+			"user_id", userID,
 			"role", userRole,
 			"allowedRoles", allowedRoles,
-			"path", c.Request.URL.Path,
+			"path", logger.RequestPath(c),
 			"method", c.Request.Method,
 			"ip", c.ClientIP())
 
@@ -145,7 +157,7 @@ func SecurityHeadersMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Host check in development only - allow any localhost port
 		if config.Config.IsDevelopment {
-			if !strings.HasPrefix(c.Request.Host, "localhost") {
+			if hostname := (&url.URL{Host: c.Request.Host}).Hostname(); hostname != "localhost" {
 				logger.Warn(c, "Invalid host header in development",
 					"host", c.Request.Host,
 					"ip", c.ClientIP())
@@ -168,7 +180,6 @@ func SecurityHeadersMiddleware() gin.HandlerFunc {
 			"Cross-Origin-Opener-Policy":        "same-origin",
 			"Cross-Origin-Embedder-Policy":      "require-corp",
 			"Cross-Origin-Resource-Policy":      "same-origin",
-			"Expect-CT":                         "max-age=86400, enforce",
 		}
 
 		// Set all headers at once

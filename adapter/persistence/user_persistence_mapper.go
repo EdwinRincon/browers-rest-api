@@ -23,14 +23,15 @@ func (m *UserPersistenceMapper) DomainToModel(domainUser *domain.User) *model.Us
 	}
 
 	modelUser := &model.User{
-		ID:         domainUser.ID,
-		Name:       domainUser.Name,
-		LastName:   domainUser.LastName,
-		Username:   domainUser.Username,
-		Birthdate:  domainUser.Birthdate,
-		ImgProfile: domainUser.ImgProfile,
-		ImgBanner:  domainUser.ImgBanner,
-		RoleID:     domainUser.RoleID,
+		ID:             domainUser.ID,
+		Name:           domainUser.Name,
+		LastName:       domainUser.LastName,
+		Username:       domainUser.Username,
+		Birthdate:      domainUser.Birthdate,
+		ImgProfile:     domainUser.ImgProfile,
+		ImgBanner:      domainUser.ImgBanner,
+		RoleID:         domainUser.RoleID,
+		SessionVersion: domainUser.SessionVersion,
 	}
 
 	// Only set timestamps if they have meaningful values (not zero time)
@@ -57,17 +58,18 @@ func (m *UserPersistenceMapper) ModelToDomain(modelUser *model.User) *domain.Use
 	}
 
 	return &domain.User{
-		ID:         modelUser.ID,
-		Name:       modelUser.Name,
-		LastName:   modelUser.LastName,
-		Username:   modelUser.Username,
-		Birthdate:  modelUser.Birthdate,
-		ImgProfile: modelUser.ImgProfile,
-		ImgBanner:  modelUser.ImgBanner,
-		RoleID:     modelUser.RoleID,
-		Role:       role,
-		CreatedAt:  modelUser.CreatedAt,
-		UpdatedAt:  modelUser.UpdatedAt,
+		ID:             modelUser.ID,
+		Name:           modelUser.Name,
+		LastName:       modelUser.LastName,
+		Username:       modelUser.Username,
+		Birthdate:      modelUser.Birthdate,
+		ImgProfile:     modelUser.ImgProfile,
+		ImgBanner:      modelUser.ImgBanner,
+		RoleID:         modelUser.RoleID,
+		Role:           role,
+		SessionVersion: modelUser.SessionVersion,
+		CreatedAt:      modelUser.CreatedAt,
+		UpdatedAt:      modelUser.UpdatedAt,
 	}
 }
 

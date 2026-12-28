@@ -301,3 +301,34 @@ func TestGetSeasonByIDRunsSingleQuery(t *testing.T) {
 		t.Errorf("GetSeasonByID ran %d queries, want 1", queries)
 	}
 }
+
+func TestOnlyRevokeSessionsChangesTheSessionVersion(t *testing.T) {
+	db := newTestDB(t)
+	ctx := context.Background()
+	role := &domain.Role{Name: "fan"}
+	if err := persistence.NewRoleRepository(db).CreateRole(ctx, role); err != nil {
+		t.Fatalf("create role: %v", err)
+	}
+	repo := persistence.NewUserRepository(db)
+	user := &domain.User{Name: "Ana", LastName: "Diaz", Username: "ana@example.com", RoleID: role.ID}
+	if err := repo.CreateUser(ctx, user); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	if err := repo.RevokeSessions(ctx, user.ID); err != nil {
+		t.Fatalf("RevokeSessions: %v", err)
+	}
+	// user still holds the version read before the logout
+	user.Name = "Anna"
+	if err := repo.UpdateUser(ctx, user.ID, user); err != nil {
+		t.Fatalf("UpdateUser: %v", err)
+	}
+
+	got, err := repo.GetUserByID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("GetUserByID: %v", err)
+	}
+	if got.SessionVersion != 1 || got.Name != "Anna" || got.CreatedAt.IsZero() {
+		t.Errorf("version = %d, name = %q, created = %v; want 1, Anna and a creation date", got.SessionVersion, got.Name, got.CreatedAt)
+	}
+}

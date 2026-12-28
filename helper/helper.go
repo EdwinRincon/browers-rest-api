@@ -6,17 +6,10 @@ import (
 	"log/slog"
 )
 
-type ResponseJSON struct {
-	Message string      `json:"message"`
-	Data    interface{} `json:"data"`
-}
-
 type PaginatedResponse struct {
 	Items      any   `json:"items"`
 	TotalCount int64 `json:"total_count"`
 }
-
-
 
 // GenerateRandomState generates a cryptographically secure random state for OAuth
 func GenerateRandomState() (string, error) {

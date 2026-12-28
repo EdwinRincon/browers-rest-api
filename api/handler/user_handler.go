@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"runtime"
 	"strconv"
@@ -26,6 +27,7 @@ import (
 )
 
 const (
+	authTokenCookie     = "token"
 	oauthStateCookie    = "oauth_state"
 	oauthVerifierCookie = "oauth_verifier"
 	oauthCookieMaxAge   = 10 * 60 // seconds
@@ -33,6 +35,8 @@ const (
 	// oauthCallbackTimeout must stay below the HTTP server's WriteTimeout (10s),
 	// or the connection closes before the callback can respond.
 	oauthCallbackTimeout = 8 * time.Second
+
+	maxGoogleResponseBytes = 64 << 10
 )
 
 // UserHandler handles user-related HTTP requests.
@@ -47,6 +51,7 @@ type UserHandler struct {
 // GoogleUserInfo represents the user information returned by the Google API.
 type GoogleUserInfo struct {
 	Email      string `json:"email"`
+	Verified   bool   `json:"email_verified"`
 	Name       string `json:"name"`
 	Picture    string `json:"picture"`
 	FamilyName string `json:"family_name"`
@@ -83,7 +88,7 @@ func (h *UserHandler) setAuthenticationCookie(ctx context.Context, c *gin.Contex
 	}
 
 	// Set secure HTTP-only cookie for session management
-	security.SetSecureCookie(c, "token", jwtToken, int(time.Hour/time.Second))
+	security.SetSecureCookie(c, authTokenCookie, jwtToken, int(time.Hour/time.Second))
 	return nil
 }
 
@@ -106,8 +111,13 @@ func (h *UserHandler) fetchGoogleUserInfo(ctx context.Context, token *oauth2.Tok
 	}
 
 	var googleUser GoogleUserInfo
-	if err := json.NewDecoder(resp.Body).Decode(&googleUser); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGoogleResponseBytes)).Decode(&googleUser); err != nil {
 		return nil, err
+	}
+
+	// Accounts are matched by email, so an unverified one could take over another account
+	if !googleUser.Verified {
+		return nil, errors.New("google account email is not verified")
 	}
 
 	return &googleUser, nil
@@ -178,7 +188,7 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 
 	googleUser, err := h.performGoogleOAuth(ctx, c)
 	if err != nil {
-		logger.Warn(c, "Google authentication failed", "error", err)
+		logger.Warn(c, "Google authentication failed", "event", "login_failed", "error", err, "ip", c.ClientIP())
 		helper.WriteErrorResponse(c, helper.NewUnauthorizedError("Authentication failed"))
 		return
 	}
@@ -195,8 +205,6 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 			helper.WriteErrorResponse(c, helper.NewForbiddenError("Email domain not allowed"))
 			return
 		}
-
-		// Note: Rate limiting for new accounts is now handled by middleware.RateLimitNewAccounts
 
 		// Get the default role for new Google users
 		defaultRole, err := h.RoleDomainService.GetRoleByName(ctx, constants.RoleDefault)
@@ -219,7 +227,7 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 			return
 		}
 
-		logger.Info(c, "new user created via OAuth", "username", newUser.Username)
+		logger.Info(c, "new user created via OAuth", "event", "user_created", "user_id", newUser.ID)
 
 		user, err = h.UserDomainService.GetUserByUsername(ctx, newUser.Username)
 		if err != nil {
@@ -234,6 +242,8 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 		return
 	}
 
+	logger.Info(c, "User logged in", "event", "login_succeeded", "user_id", user.ID, "ip", c.ClientIP())
+
 	// Redirect to Angular app after successful authentication
 	// The cookie is already set, so Angular will detect the authenticated state
 	redirectURL := "https://app.browersfc.com/admin"
@@ -241,6 +251,30 @@ func (h *UserHandler) GoogleCallback(c *gin.Context) {
 		redirectURL = "http://localhost:4200/admin"
 	}
 	c.Redirect(http.StatusFound, redirectURL)
+}
+
+// Logout godoc
+// @Summary Log out and revoke every active session of the user
+// @Tags users
+// @ID logout
+// @Success 204 "No Content"
+// @Failure 401 {object} helper.AppError "Unauthorized"
+// @Failure 500 {object} helper.AppError "Internal server error"
+// @Router /users/auth/logout [post]
+// @Security BearerAuth
+func (h *UserHandler) Logout(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+
+	userID := c.GetString("user_id")
+	if err := h.AuthenticationDomainService.RevokeSessions(ctx, userID); err != nil {
+		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		return
+	}
+
+	security.SetSecureCookie(c, authTokenCookie, "", -1)
+	logger.Info(c, "User logged out", "event", "logout", "user_id", userID)
+	c.Status(http.StatusNoContent)
 }
 
 // GetCurrentUser godoc
@@ -404,6 +438,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 // @Param username path string true "Username"
 // @Success 200 {object} dto.UserResponse "User retrieved successfully"
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 403 {object} helper.AppError "Administrators only"
 // @Failure 404 {object} helper.AppError "User not found"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /users/{username} [get]
@@ -441,6 +476,7 @@ func (h *UserHandler) GetUserByUsername(c *gin.Context) {
 // @Param order query string false "Sort order" Enums(asc, desc) default(desc)
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.UserResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 403 {object} helper.AppError "Administrators only"
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /users [get]
 // @Security BearerAuth

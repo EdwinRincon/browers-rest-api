@@ -115,9 +115,22 @@ func (ur *UserRepositoryImpl) UpdateUser(ctx context.Context, id string, user *d
 		Model(&model.User{}).
 		Where(whereID, id).
 		Select("*").
+		Omit("id", "created_at", "session_version"). // only RevokeSessions changes the version
 		Updates(userModel).Error
 }
 
 func (ur *UserRepositoryImpl) DeleteUser(ctx context.Context, id string) error {
 	return ur.db.WithContext(ctx).Delete(&model.User{}, whereID, id).Error
+}
+
+// RevokeSessions increments the session version, which existing tokens no longer match.
+func (ur *UserRepositoryImpl) RevokeSessions(ctx context.Context, id string) error {
+	err := ur.db.WithContext(ctx).
+		Model(&model.User{}).
+		Where(whereID, id).
+		Update("session_version", gorm.Expr("session_version + 1")).Error
+	if err != nil {
+		return fmt.Errorf("failed to revoke sessions: %w", err)
+	}
+	return nil
 }
