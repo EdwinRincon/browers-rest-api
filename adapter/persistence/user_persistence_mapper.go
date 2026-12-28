@@ -68,6 +68,7 @@ func (m *UserPersistenceMapper) ModelToDomain(modelUser *model.User) *domain.Use
 		RoleID:         modelUser.RoleID,
 		Role:           role,
 		SessionVersion: modelUser.SessionVersion,
+		HasPasskey:     len(modelUser.Passkeys) > 0,
 		CreatedAt:      modelUser.CreatedAt,
 		UpdatedAt:      modelUser.UpdatedAt,
 	}

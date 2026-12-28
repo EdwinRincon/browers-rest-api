@@ -24,7 +24,6 @@ type Player struct {
 	Injured          bool
 	CareerSummary    string
 	MVPCount         uint8
-	UserID           *string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

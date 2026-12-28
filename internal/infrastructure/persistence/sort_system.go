@@ -104,7 +104,6 @@ var EntitySortConfig = map[EntityType]map[string]SortConfig{
 		"injured":           {SQLFragment: "players.injured", IsRelation: false},
 		"career_summary":    {SQLFragment: "players.career_summary", IsRelation: false},
 		"mvp_count":         {SQLFragment: "players.mvp_count", IsRelation: false},
-		"user_id":           {SQLFragment: "players.user_id", IsRelation: false},
 		"created_at":        {SQLFragment: "players.created_at", IsRelation: false},
 		"updated_at":        {SQLFragment: "players.updated_at", IsRelation: false},
 	},

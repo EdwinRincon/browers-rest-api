@@ -22,8 +22,12 @@ const (
 	userIDKey    = "user_id"
 	usernameKey  = "username"
 	roleKey      = "role"
+	loginTimeKey = "login_time"
 	bearerPrefix = "Bearer "
 )
+
+// recentLogin is how long sensitive operations stay available after using a passkey.
+const recentLogin = 5 * time.Minute
 
 // JwtAuthMiddleware authenticates requests using JWT tokens through the domain service.
 // It supports both cookie-based authentication (preferred) and Authorization header for API calls.
@@ -77,6 +81,7 @@ func JwtAuthMiddleware(authService *service.AuthenticationDomainService) gin.Han
 		c.Set(userIDKey, user.ID)
 		c.Set(usernameKey, user.Username)
 		c.Set(roleKey, user.Role)
+		c.Set(loginTimeKey, user.AuthenticatedAt)
 
 		logger.Debug(c, "Successfully authenticated request",
 			"user_id", user.ID,
@@ -130,6 +135,20 @@ func RBACMiddleware(allowedRoles ...string) gin.HandlerFunc {
 
 		helper.WriteErrorResponse(c, helper.NewForbiddenError("Insufficient permissions"))
 		c.Abort()
+	}
+}
+
+// RecentLoginMiddleware protects sensitive operations against stolen or unattended sessions:
+// it requires that the user used a passkey in the last minutes. It goes after JwtAuthMiddleware.
+func RecentLoginMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if time.Since(c.GetTime(loginTimeKey)) > recentLogin {
+			logger.Info(c, "Recent login required", "event", "recent_login_required", "user_id", c.GetString(userIDKey))
+			helper.WriteErrorResponse(c, helper.NewRecentLoginRequiredError())
+			c.Abort()
+			return
+		}
+		c.Next()
 	}
 }
 
@@ -192,22 +211,10 @@ func SecurityHeadersMiddleware() gin.HandlerFunc {
 }
 
 // CORSMiddleware returns a middleware to handle Cross-Origin Resource Sharing (CORS).
-// It uses configuration from the app config to determine allowed origins for different environments.
-func CORSMiddleware() gin.HandlerFunc {
-	var allowedOrigins []string
-	if config.Config.IsDevelopment {
-		allowedOrigins = []string{
-			"http://localhost:4200", // Angular dev server
-		}
-	} else {
-		// Production origins
-		allowedOrigins = []string{
-			"https://app.browersfc.com",
-		}
-	}
-
+// Only the pages of the website can call the API from a browser.
+func CORSMiddleware(webOrigin string) gin.HandlerFunc {
 	return cors.New(cors.Config{
-		AllowOrigins:     allowedOrigins,
+		AllowOrigins:     []string{webOrigin},
 		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-Requested-With"},
 		ExposeHeaders:    []string{"Content-Length", "Content-Type"},

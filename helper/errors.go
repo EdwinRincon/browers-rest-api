@@ -16,6 +16,7 @@ type AppError struct {
 	Detail      string            `json:"detail,omitempty"`
 	Validation  map[string]string `json:"validation,omitempty"`
 	Field       string            `json:"field,omitempty"`
+	Reason      string            `json:"reason,omitempty"` // Stable identifier for clients
 	SafeForUser bool              `json:"-"`
 	cause       error             `json:"-"` // Internal error for logging, never exposed to client
 }
@@ -69,6 +70,28 @@ func NewForbiddenError(detail string) *AppError {
 		withDetail(detail),
 		safe(),
 	)
+}
+
+// Reasons of the errors that clients handle in a specific way.
+const (
+	// ReasonRecentLoginRequired asks the client to log the user in again and to retry.
+	ReasonRecentLoginRequired = "recent_login_required"
+	ReasonLastAdmin           = "last_admin"
+	ReasonLastPasskey         = "last_passkey"
+)
+
+// NewRecentLoginRequiredError creates a user-safe 403 error for operations that need a recent login
+func NewRecentLoginRequiredError() *AppError {
+	err := NewForbiddenError("Log in again to do this")
+	err.Reason = ReasonRecentLoginRequired
+	return err
+}
+
+// NewRuleConflictError creates a user-safe 409 error for an operation that the current state forbids
+func NewRuleConflictError(reason, detail string) *AppError {
+	err := newAppError(http.StatusConflict, "Operation not allowed", withDetail(detail), safe())
+	err.Reason = reason
+	return err
 }
 
 // NewNotFoundError creates a user-safe 404 error
@@ -233,6 +256,10 @@ func (e *AppError) ToResponse() map[string]interface{} {
 
 	if e.Field != "" {
 		response["field"] = e.Field
+	}
+
+	if e.Reason != "" {
+		response["reason"] = e.Reason
 	}
 
 	if len(e.Validation) > 0 {

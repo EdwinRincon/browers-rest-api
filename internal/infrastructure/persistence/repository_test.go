@@ -50,7 +50,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("migrate: %v", migrateErr)
 	}
 	if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-		player_teams, team_stats, lineups, player_stats RESTART IDENTITY`).Error; err != nil {
+		player_teams, team_stats, lineups, player_stats, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	return db
@@ -306,8 +306,8 @@ func TestGetSeasonByIDRunsSingleQuery(t *testing.T) {
 func TestOnlyRevokeSessionsChangesTheSessionVersion(t *testing.T) {
 	db := newTestDB(t)
 	ctx := context.Background()
-	role := &domain.Role{Name: "fan"}
-	if err := persistence.NewRoleRepository(db).CreateRole(ctx, role); err != nil {
+	role := &model.Role{Name: domain.RoleTeam}
+	if err := db.Create(role).Error; err != nil {
 		t.Fatalf("create role: %v", err)
 	}
 	repo := persistence.NewUserRepository(db)

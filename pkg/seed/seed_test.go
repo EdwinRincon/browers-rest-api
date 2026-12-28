@@ -8,6 +8,7 @@ import (
 	"time"
 
 	persistence "github.com/EdwinRincon/browersfc-api/adapter/persistence"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"gorm.io/driver/postgres"
@@ -95,8 +96,6 @@ var inconsistencies = map[string]string{
 		WHERE m.kickoff NOT BETWEEN s.start_date AND s.end_date`,
 	"next match of another team or not scheduled": `SELECT COUNT(*) FROM teams t LEFT JOIN matches m ON m.id = t.next_match_id
 		WHERE m.id IS NULL OR m.status <> 'scheduled' OR t.id NOT IN (m.home_team_id, m.away_team_id)`,
-	"account of a player without the player role": `SELECT COUNT(*) FROM players p JOIN users u ON u.id = p.user_id
-		JOIN roles r ON r.id = u.role_id WHERE r.name <> 'player'`,
 	"pairing played twice in a season": `SELECT COUNT(*) FROM (SELECT 1 FROM matches
 		GROUP BY season_id, home_team_id, away_team_id HAVING COUNT(*) > 1) d`,
 }
@@ -113,7 +112,7 @@ func TestSeedIsConsistentAllYearRound(t *testing.T) {
 	} {
 		t.Run(now.Format(time.DateOnly), func(t *testing.T) {
 			if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-				player_teams, team_stats, lineups, player_stats RESTART IDENTITY`).Error; err != nil {
+				player_teams, team_stats, lineups, player_stats, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 				t.Fatalf("truncate: %v", err)
 			}
 			if err := seedAt(db, now); err != nil {
@@ -203,15 +202,15 @@ func TestSeedRefusesToRunTwice(t *testing.T) {
 
 func TestSeedKeepsExistingRoles(t *testing.T) {
 	db := newTestDB(t)
-	fan := model.Role{Name: "fan", Description: "Created earlier"}
-	if err := db.Create(&fan).Error; err != nil {
+	admin := model.Role{Name: domain.RoleAdmin, Description: "Created earlier"}
+	if err := db.Create(&admin).Error; err != nil {
 		t.Fatalf("create role: %v", err)
 	}
 	if err := seedAt(db, time.Now().UTC()); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	if n := count(t, db, `SELECT COUNT(*) FROM users WHERE role_id = ?`, fan.ID); n != 1 {
-		t.Errorf("%d users have the existing fan role, want 1", n)
+	if n := count(t, db, `SELECT COUNT(*) FROM users WHERE role_id = ?`, admin.ID); n != 1 {
+		t.Errorf("%d users have the existing admin role, want 1", n)
 	}
 }
 

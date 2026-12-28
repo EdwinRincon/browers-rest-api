@@ -32,7 +32,6 @@ func (storedSeason) GetSeasonByID(context.Context, uint64) (*domain.Season, erro
 func TestDomainValidationFailureIsBadRequest(t *testing.T) {
 	team := NewTeamHandler(domainservice.NewTeamDomainService(storedTeam{}))
 	season := NewSeasonHandler(domainservice.NewSeasonDomainService(storedSeason{}))
-	role := NewRoleHandler(domainservice.NewRoleDomainService(fakeRoles{}))
 
 	tests := []struct {
 		name, method, pattern, target, body string
@@ -46,10 +45,6 @@ func TestDomainValidationFailureIsBadRequest(t *testing.T) {
 			`{"year":2025,"start_date":"2025-08-01T00:00:00Z","end_date":"2025-08-01T01:00:00Z"}`, season.CreateSeason},
 		{"update season to end before it starts", http.MethodPut, "/seasons/:id", "/seasons/1",
 			`{"end_date":"2025-01-01T00:00:00Z"}`, season.UpdateSeason},
-		{"create role with invalid name", http.MethodPost, "/roles", "/roles",
-			`{"name":"bad name","description":"x"}`, role.CreateRole},
-		{"update role to invalid name", http.MethodPut, "/roles/:id", "/roles/1",
-			`{"name":"bad name"}`, role.UpdateRole},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

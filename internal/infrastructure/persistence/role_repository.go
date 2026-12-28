@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/domain"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
 )
 
@@ -49,33 +49,6 @@ func (rr *RoleRepositoryImpl) GetRoleByID(ctx context.Context, id uint64) (*doma
 		return nil, result.Error
 	}
 	return rr.mapper.ModelToDomain(&roleModel), nil
-}
-
-func (rr *RoleRepositoryImpl) CreateRole(ctx context.Context, role *domain.Role) error {
-	roleModel := rr.mapper.DomainToModel(role)
-	err := rr.db.WithContext(ctx).Create(roleModel).Error
-	if err != nil {
-		return err
-	}
-
-	// Update the domain entity with generated ID and timestamps
-	domainRole := rr.mapper.ModelToDomain(roleModel)
-	*role = *domainRole
-	return nil
-}
-
-func (rr *RoleRepositoryImpl) UpdateRole(ctx context.Context, role *domain.Role) error {
-	result := rr.db.WithContext(ctx).Model(&model.Role{}).
-		Where("id = ?", role.ID).
-		Updates(map[string]interface{}{
-			"name":        role.Name,
-			"description": role.Description,
-		})
-	return result.Error
-}
-
-func (rr *RoleRepositoryImpl) DeleteRole(ctx context.Context, id uint64) error {
-	return rr.db.WithContext(ctx).Delete(&model.Role{}, id).Error
 }
 
 func (rr *RoleRepositoryImpl) GetPaginatedRoles(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Role, int64, error) {

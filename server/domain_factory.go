@@ -10,6 +10,17 @@ func CreateAuthenticationDomainService(authRepo domain.AuthenticationRepository,
 	return domainservice.NewAuthenticationDomainService(authRepo, userRepo)
 }
 
+// CreatePasskeyDomainService creates a passkey domain service with repositories implementing domain interfaces
+func CreatePasskeyDomainService(
+	userRepo domain.UserRepository,
+	passkeyRepo domain.PasskeyRepository,
+	invitationRepo domain.InvitationRepository,
+	challengeRepo domain.AuthChallengeRepository,
+	verifier domain.PasskeyVerifier,
+) *domainservice.PasskeyDomainService {
+	return domainservice.NewPasskeyDomainService(userRepo, passkeyRepo, invitationRepo, challengeRepo, verifier)
+}
+
 // CreateArticleDomainService creates an article domain service with repository implementing domain interface
 func CreateArticleDomainService(articleRepo domain.ArticleRepository, seasonRepo domain.SeasonRepository) *domainservice.ArticleDomainService {
 	return domainservice.NewArticleDomainService(articleRepo, seasonRepo)

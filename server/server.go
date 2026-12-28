@@ -22,6 +22,7 @@ import (
 	docs "github.com/EdwinRincon/browersfc-api/docs"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/passkey"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 )
@@ -30,29 +31,38 @@ type Server struct {
 	Router    *gin.Engine
 	Port      string
 	JWTSecret []byte
+	Web       config.Web
 }
+
+// clubName is the name that devices show next to the passkeys.
+const clubName = "Browers FC"
 
 // Repositories contains all data access layer dependencies (driven ports).
 // Following hexagonal architecture, these represent the infrastructure adapters.
 type Repositories struct {
-	User           domain.UserRepository
-	Role           domain.RoleRepository
-	Team           domain.TeamRepository
-	Player         domain.PlayerRepository
-	PlayerTeam     domain.PlayerTeamRepository
-	Season         domain.SeasonRepository
-	Lineup         domain.LineupRepository
-	Match          domain.MatchRepository
-	Article        domain.ArticleRepository
-	TeamStat       domain.TeamStatsRepository
-	PlayerStat     domain.PlayerStatsRepository
-	Authentication domain.AuthenticationRepository
+	User            domain.UserRepository
+	Role            domain.RoleRepository
+	Team            domain.TeamRepository
+	Player          domain.PlayerRepository
+	PlayerTeam      domain.PlayerTeamRepository
+	Season          domain.SeasonRepository
+	Lineup          domain.LineupRepository
+	Match           domain.MatchRepository
+	Article         domain.ArticleRepository
+	TeamStat        domain.TeamStatsRepository
+	PlayerStat      domain.PlayerStatsRepository
+	Authentication  domain.AuthenticationRepository
+	Passkey         domain.PasskeyRepository
+	Invitation      domain.InvitationRepository
+	AuthChallenge   domain.AuthChallengeRepository
+	PasskeyVerifier domain.PasskeyVerifier
 }
 
 // Services contains the domain services, which implement the business rules.
 type Services struct {
 	// Domain services (core - business rules)
 	AuthenticationDomain *domainservice.AuthenticationDomainService
+	PasskeyDomain        *domainservice.PasskeyDomainService
 	PlayerDomain         *domainservice.PlayerDomainService
 	PlayerTeamDomain     *domainservice.PlayerTeamDomainService
 	RoleDomain           *domainservice.RoleDomainService
@@ -69,6 +79,7 @@ type Services struct {
 // Handlers contains HTTP adapters (driving adapters).
 // these represent the HTTP layer adapters.
 type Handlers struct {
+	Auth       *handler.AuthHandler
 	User       *handler.UserHandler
 	Role       *handler.RoleHandler
 	Team       *handler.TeamHandler
@@ -84,6 +95,12 @@ type Handlers struct {
 
 // NewServer creates and configures a new server instance with middleware and security settings.
 func NewServer() *Server {
+	web, err := config.GetWeb()
+	if err != nil {
+		slog.Error("Failed to configure the website", "error", err)
+		os.Exit(1)
+	}
+
 	// Create a new Gin instance without any middleware
 	r := gin.New()
 
@@ -97,7 +114,7 @@ func NewServer() *Server {
 		middleware.StructuredLogger(),
 		middleware.RecoveryMiddleware(),
 		middleware.SecurityHeadersMiddleware(),
-		middleware.CORSMiddleware(),
+		middleware.CORSMiddleware(web.Origin),
 		middleware.BodyLimitMiddleware(),
 	)
 
@@ -114,6 +131,7 @@ func NewServer() *Server {
 		Router:    r,
 		Port:      port,
 		JWTSecret: jwtSecret,
+		Web:       web,
 	}
 }
 
@@ -123,9 +141,14 @@ func (s *Server) SetupRouter() {
 	db := getDBConnection()
 
 	// Inicializar componentes
-	repositories := initializeRepositories(db, s.JWTSecret)
+	verifier, err := passkey.NewVerifier(s.Web.Origin, s.Web.Domain, clubName)
+	if err != nil {
+		slog.Error("Failed to configure passkeys", "error", err)
+		os.Exit(1)
+	}
+	repositories := initializeRepositories(db, s.JWTSecret, verifier)
 	services := initializeServices(repositories)
-	handlers := initializeHandlers(services)
+	handlers := initializeHandlers(services, s.Web)
 
 	// Configurar las rutas
 	initializeRoutes(s.Router, handlers, services)
@@ -154,20 +177,24 @@ func (s *Server) Start() {
 
 // initializeRepositories creates and configures all repository instances.
 // This represents the driven ports (infrastructure adapters)
-func initializeRepositories(db *gorm.DB, jwtSecret []byte) *Repositories {
+func initializeRepositories(db *gorm.DB, jwtSecret []byte, verifier domain.PasskeyVerifier) *Repositories {
 	return &Repositories{
-		User:           persistence.NewUserRepository(db),
-		Role:           persistence.NewRoleRepository(db),
-		Team:           persistence.NewTeamRepository(db),
-		Player:         persistence.NewPlayerRepository(db),
-		PlayerTeam:     persistence.NewPlayerTeamRepository(db),
-		Season:         persistence.NewSeasonRepository(db),
-		Article:        persistence.NewArticleRepository(db),
-		Lineup:         persistence.NewLineupRepository(db),
-		Match:          persistence.NewMatchRepository(db),
-		TeamStat:       persistence.NewTeamStatsRepository(db),
-		PlayerStat:     persistence.NewPlayerStatsRepository(db),
-		Authentication: persistence.NewAuthenticationRepository(jwtSecret),
+		User:            persistence.NewUserRepository(db),
+		Role:            persistence.NewRoleRepository(db),
+		Team:            persistence.NewTeamRepository(db),
+		Player:          persistence.NewPlayerRepository(db),
+		PlayerTeam:      persistence.NewPlayerTeamRepository(db),
+		Season:          persistence.NewSeasonRepository(db),
+		Article:         persistence.NewArticleRepository(db),
+		Lineup:          persistence.NewLineupRepository(db),
+		Match:           persistence.NewMatchRepository(db),
+		TeamStat:        persistence.NewTeamStatsRepository(db),
+		PlayerStat:      persistence.NewPlayerStatsRepository(db),
+		Authentication:  persistence.NewAuthenticationRepository(jwtSecret),
+		Passkey:         persistence.NewPasskeyRepository(db),
+		Invitation:      persistence.NewInvitationRepository(db),
+		AuthChallenge:   persistence.NewAuthChallengeRepository(db),
+		PasskeyVerifier: verifier,
 	}
 }
 
@@ -190,6 +217,7 @@ func initializeServices(repos *Repositories) *Services {
 	return &Services{
 		// Domain services (core - business rules)
 		AuthenticationDomain: authenticationDomainService,
+		PasskeyDomain:        CreatePasskeyDomainService(repos.User, repos.Passkey, repos.Invitation, repos.AuthChallenge, repos.PasskeyVerifier),
 		PlayerDomain:         playerDomainService,
 		PlayerTeamDomain:     playerTeamDomainService,
 		RoleDomain:           roleDomainService,
@@ -206,9 +234,10 @@ func initializeServices(repos *Repositories) *Services {
 
 // initializeHandlers creates and configures all HTTP handler instances.
 // This represents the driving adapters (HTTP layer)
-func initializeHandlers(services *Services) *Handlers {
+func initializeHandlers(services *Services, web config.Web) *Handlers {
 	return &Handlers{
-		User:       handler.NewUserHandler(services.AuthenticationDomain, services.UserDomain, services.RoleDomain),
+		Auth:       handler.NewAuthHandler(services.AuthenticationDomain, services.PasskeyDomain, web),
+		User:       handler.NewUserHandler(services.UserDomain, services.RoleDomain),
 		Role:       handler.NewRoleHandler(services.RoleDomain),
 		Team:       handler.NewTeamHandler(services.TeamDomain),
 		Player:     handler.NewPlayerHandler(services.PlayerDomain),
@@ -229,6 +258,7 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	authService := services.AuthenticationDomain
 
 	// Route initialization (wiring handlers to endpoints)
+	router.InitializeAuthRoutes(r, handlers.Auth, authService)
 	router.InitializeUserRoutes(r, handlers.User, authService)
 	router.InitializeRoleRoutes(r, handlers.Role, authService)
 	router.InitializeTeamRoutes(r, handlers.Team, authService)

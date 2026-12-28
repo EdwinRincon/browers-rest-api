@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
 )
@@ -130,16 +129,6 @@ func GetRequestID(ctx context.Context) (string, bool) {
 	return "", false
 }
 
-// redactQuery encodes query parameters with the OAuth credentials hidden.
-func redactQuery(query url.Values) string {
-	for _, key := range []string{"code", "state"} {
-		if query.Has(key) {
-			query.Set(key, "REDACTED")
-		}
-	}
-	return query.Encode()
-}
-
 // RequestPath returns the path to log. It hides the username, which is an email address.
 func RequestPath(c *gin.Context) string {
 	if c.Param("username") != "" {
@@ -153,7 +142,7 @@ func WithHTTPRequest(l *slog.Logger, c *gin.Context, durationMs float64) *slog.L
 	// Build full path with query parameters if present
 	path := RequestPath(c)
 	if c.Request.URL.RawQuery != "" {
-		path = path + "?" + redactQuery(c.Request.URL.Query())
+		path = path + "?" + c.Request.URL.RawQuery
 	}
 
 	// Add HTTP request metadata

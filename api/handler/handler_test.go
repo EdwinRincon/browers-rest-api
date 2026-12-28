@@ -3,23 +3,18 @@ package handler
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/EdwinRincon/browersfc-api/pkg/logger"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/oauth2"
 )
 
 func TestMain(m *testing.M) {
@@ -28,13 +23,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func serve(method, pattern, target, body string, h gin.HandlerFunc, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+func serve(method, pattern, target, body string, h gin.HandlerFunc) *httptest.ResponseRecorder {
 	r := gin.New()
 	r.Handle(method, pattern, h)
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w
@@ -60,9 +52,15 @@ func (fakeRoles) GetRoleByName(_ context.Context, name string) (*domain.Role, er
 	return &domain.Role{ID: 5, Name: name}, nil
 }
 
-func newTestUserHandler(users domain.UserRepository, auth domain.AuthenticationRepository) *UserHandler {
+func (fakeRoles) GetRoleByID(_ context.Context, id uint64) (*domain.Role, error) {
+	if id == 9 {
+		return &domain.Role{ID: 9, Name: "fan"}, nil
+	}
+	return &domain.Role{ID: id, Name: domain.RoleTeam}, nil
+}
+
+func newTestUserHandler(users domain.UserRepository) *UserHandler {
 	return NewUserHandler(
-		domainservice.NewAuthenticationDomainService(auth, users),
 		domainservice.NewUserDomainService(users),
 		domainservice.NewRoleDomainService(fakeRoles{}),
 	)
@@ -75,11 +73,13 @@ func TestCreateUser(t *testing.T) {
 	}{
 		{"valid email", `{"name":"Ana","last_name":"Diaz","username":"ana@example.com"}`, http.StatusCreated},
 		{"username is not an email", `{"name":"Ana","last_name":"Diaz","username":"anadiaz"}`, http.StatusBadRequest},
+		{"team role", `{"name":"Ana","last_name":"Diaz","username":"ana@example.com","role_id":5}`, http.StatusCreated},
+		{"role without access", `{"name":"Ana","last_name":"Diaz","username":"ana@example.com","role_id":9}`, http.StatusBadRequest},
 		{"name fails domain validation", `{"name":"An4","last_name":"Diaz","username":"ana@example.com"}`, http.StatusBadRequest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newTestUserHandler(fakeUsers{}, nil)
+			h := newTestUserHandler(fakeUsers{})
 			w := serve(http.MethodPost, "/users", "/users", tt.body, h.CreateUser)
 			if w.Code != tt.want {
 				t.Errorf("status = %d, want %d; body: %s", w.Code, tt.want, w.Body)
@@ -90,7 +90,7 @@ func TestCreateUser(t *testing.T) {
 
 func TestUpdateUserRejectsInvalidDataWithBadRequest(t *testing.T) {
 	const id = "7d444840-9dc0-11d1-b245-5ffdce74fad2"
-	h := newTestUserHandler(fakeUsers{existing: &domain.User{ID: id, Name: "Ana", LastName: "Diaz", Username: "ana@example.com", RoleID: 1}}, nil)
+	h := newTestUserHandler(fakeUsers{existing: &domain.User{ID: id, Name: "Ana", LastName: "Diaz", Username: "ana@example.com", RoleID: 1}})
 
 	w := serve(http.MethodPut, "/users/:id", "/users/"+id, `{"name":"An4"}`, h.UpdateUser)
 	if w.Code != http.StatusBadRequest {
@@ -198,124 +198,8 @@ func assertSingleJSONError(t *testing.T, w *httptest.ResponseRecorder, status in
 	}
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-type failingAuth struct {
-	domain.AuthenticationRepository
-}
-
-func (failingAuth) GenerateAccessToken(context.Context, *domain.User) (string, error) {
-	return "", errors.New("signing failed")
-}
-
-// startOAuthLogin runs the login handler and returns its state and cookies.
-// The token endpoint it configures accepts only the verifier matching the challenge.
-func startOAuthLogin(t *testing.T, h *UserHandler) (string, []*http.Cookie) {
-	t.Helper()
-	var challenge string
-	tokens := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if oauth2.S256ChallengeFromVerifier(r.FormValue("code_verifier")) != challenge {
-			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"access_token":"token","token_type":"Bearer","expires_in":3600}`)
-	}))
-	t.Cleanup(tokens.Close)
-	previous := config.OAuthConfig
-	t.Cleanup(func() { config.OAuthConfig = previous })
-	config.OAuthConfig = &oauth2.Config{ClientID: "id", Endpoint: oauth2.Endpoint{AuthURL: "https://idp.test/auth", TokenURL: tokens.URL}}
-
-	w := serve(http.MethodGet, "/login", "/login", "", h.LoginWithGoogle)
-	var body struct{ Data struct{ URL string } }
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatalf("login response: %v", err)
-	}
-	authURL, err := url.Parse(body.Data.URL)
-	if err != nil {
-		t.Fatalf("auth URL: %v", err)
-	}
-	challenge = authURL.Query().Get("code_challenge")
-	return authURL.Query().Get("state"), w.Result().Cookies()
-}
-
-func TestLoginStoresPKCEVerifierInHTTPOnlyCookie(t *testing.T) {
-	_, cookies := startOAuthLogin(t, newTestUserHandler(fakeUsers{}, nil))
-	for _, c := range cookies {
-		if c.Name == "oauth_verifier" {
-			if !c.HttpOnly || c.MaxAge != 600 || c.Value == "" {
-				t.Errorf("cookie = %+v, want a non-empty HttpOnly cookie lasting 600s", c)
-			}
-			return
-		}
-	}
-	t.Error("oauth_verifier cookie not set")
-}
-
-func TestGoogleCallbackWritesOneErrorForInvalidState(t *testing.T) {
-	h := newTestUserHandler(fakeUsers{}, nil)
-	w := serve(http.MethodGet, "/cb", "/cb?state=forged&code=x", "", h.GoogleCallback)
-	assertSingleJSONError(t, w, http.StatusUnauthorized)
-}
-
-func TestGoogleCallbackDoesNotRedirectWhenTokenGenerationFails(t *testing.T) {
-	h := newTestUserHandler(fakeUsers{existing: &domain.User{ID: "ana-id", Username: "ana@gmail.com", RoleID: 1}}, failingAuth{})
-	h.googleClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"email":"ana@gmail.com","email_verified":true}`))}, nil
-	})
-	state, cookies := startOAuthLogin(t, h)
-
-	w := serve(http.MethodGet, "/cb", "/cb?code=x&state="+url.QueryEscape(state), "", h.GoogleCallback, cookies...)
-	assertSingleJSONError(t, w, http.StatusInternalServerError)
-}
-
-func TestGoogleCallbackFinishesWithinServerWriteTimeout(t *testing.T) {
-	h := newTestUserHandler(fakeUsers{}, nil)
-	const serverWriteTimeout = 10 * time.Second
-	start := time.Now()
-	called := false
-	h.googleClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		called = true
-		deadline, ok := r.Context().Deadline()
-		// http.Client.Timeout also sets a deadline, so require a margin below it.
-		if !ok || deadline.Sub(start) > serverWriteTimeout-time.Second {
-			t.Errorf("deadline is %v after the start, want under %v", deadline.Sub(start), serverWriteTimeout)
-		}
-		return nil, errors.New("stop here")
-	})
-	state, cookies := startOAuthLogin(t, h)
-
-	w := serve(http.MethodGet, "/cb", "/cb?code=x&state="+url.QueryEscape(state), "", h.GoogleCallback, cookies...)
-	if !called {
-		t.Fatalf("user info was never requested; body: %s", w.Body)
-	}
-	assertSingleJSONError(t, w, http.StatusUnauthorized)
-}
-
-func TestGoogleCallbackRequiresVerifiedEmail(t *testing.T) {
-	h := newTestUserHandler(fakeUsers{existing: &domain.User{ID: "ana-id", Username: "ana@gmail.com", RoleID: 1}}, failingAuth{})
-	h.googleClient.Transport = roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"email":"ana@gmail.com","email_verified":false}`))}, nil
-	})
-	state, cookies := startOAuthLogin(t, h)
-
-	w := serve(http.MethodGet, "/cb", "/cb?code=x&state="+url.QueryEscape(state), "", h.GoogleCallback, cookies...)
-	assertSingleJSONError(t, w, http.StatusUnauthorized)
-}
-
-func TestLoginCookiesAreSameSiteLax(t *testing.T) {
-	_, cookies := startOAuthLogin(t, newTestUserHandler(fakeUsers{}, nil))
-	for _, c := range cookies {
-		if c.SameSite != http.SameSiteLaxMode {
-			t.Errorf("cookie %s has SameSite %v, want Lax", c.Name, c.SameSite)
-		}
-	}
-}
-
 func TestUpdateUserRejectsUnsafeImageURL(t *testing.T) {
-	h := newTestUserHandler(fakeUsers{}, nil)
+	h := newTestUserHandler(fakeUsers{})
 	const id = "/users/7b3c1f0e-8a52-4c1e-9d55-0f3f3a0c9a11"
 	w := serve(http.MethodPut, "/users/:id", id, `{"img_profile":"javascript:alert(1)"}`, h.UpdateUser)
 	assertSingleJSONError(t, w, http.StatusBadRequest)

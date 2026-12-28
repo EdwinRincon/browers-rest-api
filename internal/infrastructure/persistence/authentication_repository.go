@@ -29,5 +29,9 @@ func (r *AuthenticationRepository) ValidateAccessToken(_ context.Context, token 
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", domain.ErrInvalidToken, err)
 	}
-	return &domain.TokenClaims{UserID: claims.Subject, SessionVersion: claims.SessionVersion}, nil
+	result := &domain.TokenClaims{UserID: claims.Subject, SessionVersion: claims.SessionVersion}
+	if claims.IssuedAt != nil {
+		result.IssuedAt = claims.IssuedAt.Time
+	}
+	return result, nil
 }

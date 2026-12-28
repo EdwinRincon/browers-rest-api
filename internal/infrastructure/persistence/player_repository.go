@@ -15,7 +15,6 @@ const (
 	// PreloadPlayerTeamsTeam is the relation path to preload the Team via PlayerTeam
 	PreloadPlayerTeamsTeam = "PlayerTeams.Team"
 
-	PreloadUser         = "User"
 	WhereIDEquals       = "id = ?"
 	WhereNickNameEquals = "nick_name = ?"
 )
@@ -44,7 +43,6 @@ func NewPlayerRepository(db *gorm.DB) domain.PlayerRepository {
 func (pr *PlayerRepositoryImpl) GetPlayerByNickName(ctx context.Context, nickName string) (*domain.Player, error) {
 	var player model.Player
 	result := pr.db.WithContext(ctx).
-		Preload(PreloadUser).
 		Preload(PreloadPlayerTeamsTeam).
 		Where(WhereNickNameEquals, nickName).
 		First(&player)
@@ -62,7 +60,6 @@ func (pr *PlayerRepositoryImpl) GetPlayerByNickName(ctx context.Context, nickNam
 func (pr *PlayerRepositoryImpl) GetPlayerByID(ctx context.Context, id uint64) (*domain.Player, error) {
 	var player model.Player
 	result := pr.db.WithContext(ctx).
-		Preload(PreloadUser).
 		Preload(PreloadPlayerTeamsTeam).
 		Where(WhereIDEquals, id).
 		First(&player)
@@ -76,7 +73,7 @@ func (pr *PlayerRepositoryImpl) GetPlayerByID(ctx context.Context, id uint64) (*
 	return pr.mapper.ModelToDomain(&player), nil
 }
 
-// GetPaginatedPlayers retrieves a paginated list of players with their teams, user and total count.
+// GetPaginatedPlayers retrieves a paginated list of players with their teams and total count.
 func (pr *PlayerRepositoryImpl) GetPaginatedPlayers(ctx context.Context, sort string, order string, page int, pageSize int) ([]domain.Player, int64, error) {
 	var players []model.Player
 	var total int64
@@ -89,7 +86,6 @@ func (pr *PlayerRepositoryImpl) GetPaginatedPlayers(ctx context.Context, sort st
 
 	// Build the data query with eager loading
 	query := pr.db.WithContext(ctx).Model(&model.Player{}).
-		Preload(PreloadUser).
 		Preload(PreloadPlayerTeamsTeam)
 
 	// Apply sorting (safe and validated)

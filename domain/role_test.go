@@ -2,12 +2,10 @@ package domain
 
 import "testing"
 
-func TestIsValidRoleName(t *testing.T) {
-	for name, want := range map[string]bool{
-		"admin": true, "Team_Lead2": true, "": false, "bad name": false, "año": false, "a-b": false,
-	} {
-		if got := (&Role{Name: name}).isValidRoleName(); got != want {
-			t.Errorf("isValidRoleName(%q) = %v, want %v", name, got, want)
+func TestOnlyAdminAndTeamAreAssignable(t *testing.T) {
+	for name, want := range map[string]bool{"admin": true, "team": true, "fan": false, "player": false, "Admin": false, "": false} {
+		if got := (&Role{Name: name}).IsAssignable(); got != want {
+			t.Errorf("IsAssignable(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

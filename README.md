@@ -91,7 +91,7 @@ cd browersfc-api
 
 ### 2. Set up environment variables
 
-Create a local `.env.development` file and set `OAUTH_CLIENT_ID` in it:
+Create a local `.env.development` file:
 
 ```bash
 cp .env.example .env.development
@@ -119,7 +119,6 @@ Create a `secrets/dev/` directory and add the required files. The JWT secret mus
 ```bash
 mkdir -p secrets/dev
 openssl rand -base64 48 > secrets/dev/jwt_secret.txt
-printf '%s' 'your-oauth-client-secret' > secrets/dev/oauth_client_secret.txt
 printf '%s' 'postgresql://browersfc:browersfc@localhost:5433/browersfc?sslmode=disable' > secrets/dev/db_url.txt
 ```
 
@@ -166,14 +165,12 @@ Default connection example:
 postgresql://user:password@localhost:5432/browersfc
 ```
 
-### Authentication and OAuth2
+### Authentication
 
 | Variable | Type | Required | Description |
 |----------|------|----------|-------------|
 | `JWT_SECRET_FILE` | string | Yes | Path to the JWT signing secret file (at least 32 bytes; generate it with `openssl rand -base64 48`) |
-| `OAUTH_CLIENT_ID` | string | Yes | Google OAuth2 client ID |
-| `OAUTH_CLIENT_SECRET_FILE` | string | Yes | Path to the Google OAuth2 client secret file |
-| `OAUTH_REDIRECT_URL` | string | Yes | OAuth2 callback URL, for example `http://localhost:5050/api/users/auth/google/callback` |
+| `WEB_ORIGIN` | string | Yes | Scheme and host of the website, for example `https://browersfc.example.com`. It must use HTTPS, except `http://localhost` in development. Browsers can call the API only from it, invitation links point to it, and passkeys are bound to its domain: **changing the domain makes every passkey unusable** |
 
 ### Security headers
 
@@ -257,7 +254,6 @@ Sensitive data is managed with Docker secrets:
 secrets:
   db_url:
   jwt_secret:
-  oauth_client_secret:
 ```
 
 ### Container resource limits
@@ -298,15 +294,22 @@ All endpoints are served under:
 **Public routes**
 
 ```text
-GET  /api/users/auth/google
-GET  /api/users/auth/google/callback
+POST /api/auth/login/begin
+POST /api/auth/login/finish
+POST /api/auth/invitations/begin
+POST /api/auth/invitations/finish
 ```
 
 **Protected routes**
 
 ```text
-GET  /api/users/me
-POST /api/users/auth/logout
+GET    /api/users/me
+GET    /api/users/me/passkeys
+POST   /api/users/me/passkeys/begin     (recent login)
+POST   /api/users/me/passkeys/finish    (recent login)
+DELETE /api/users/me/passkeys/:id       (recent login)
+POST   /api/auth/reauthentication/begin
+POST   /api/auth/logout
 ```
 
 **Admin routes**
@@ -314,15 +317,17 @@ POST /api/users/auth/logout
 ```text
 GET    /api/users
 GET    /api/users/:username
-POST   /api/admin/users
-PUT    /api/admin/users/:id
-DELETE /api/admin/users/:id
+POST   /api/admin/users                 (recent login)
+PUT    /api/admin/users/:id             (recent login)
+DELETE /api/admin/users/:id             (recent login)
+POST   /api/admin/users/:id/invitation  (recent login)
 ```
 
 ### Main resource endpoints
 
 - `/api/teams` - Team management
-- `/api/players` - Player management
+- `/api/players` - Public profile of the players, without age or injuries
+- `/api/admin/players` - Player management, with all their data
 - `/api/matches` - Match management
 - `/api/seasons` - Season management
 - `/api/lineups` - Lineup management
@@ -330,7 +335,7 @@ DELETE /api/admin/users/:id
 - `/api/player-teams` - Player and team assignments
 - `/api/player-stats` - Player statistics
 - `/api/team-stats` - Team statistics
-- `/api/admin/roles` - Role management
+- `/api/admin/roles` - Roles (read-only)
 
 ## Database
 
@@ -364,20 +369,43 @@ GRANT ALL PRIVILEGES ON DATABASE browersfc TO browersfc;
 
 ### Authentication
 
-**Google OAuth2**
+**Passkeys**
 
-- Users can sign in with their Google account.
-- Credentials are not stored in the application database.
-- Users can be created automatically on first login.
+- Only the team has accounts. An administrator creates each one and sends its invitation link, which works once, for 24 hours.
+- The link lets the person create a passkey (WebAuthn): the device keeps the private key and asks for a fingerprint, a face or a PIN. The database holds only public keys, so there are no passwords to steal.
+- A new invitation is also how a lost device is replaced: using it deletes the previous passkeys and ends every session of the user.
+- The database stores only the hash of an invitation. The token goes in the fragment of the link, which browsers do not send to servers.
+- Each challenge works once, for 5 minutes, and only for the operation it was created for.
+- Operations on accounts and passkeys need a login in the last 5 minutes. Otherwise the API returns 403 with `"reason": "recent_login_required"`, and the client logs the user in again and retries.
+- The last passkey of a user, and the last administrator with access, cannot be removed.
+
+**First administrator**
+
+Create the first administrator, or recover access if nobody can log in, from a terminal on the server:
+
+```bash
+go run ./cmd/browersfc -invite-admin admin@example.com
+```
+
+With Docker Compose, run `docker compose run --rm api -invite-admin admin@example.com`. The command prints an invitation link. Anyone who can run it can become an administrator, so protect the server accordingly.
+
+**Accounts of the previous Google login**
+
+Administrators keep their accounts and need an invitation. The users with other roles (`fan`, `player`) can no longer log in, but nothing is deleted automatically. To see what is left, and to delete it permanently after making a backup:
+
+```bash
+go run ./cmd/browersfc -remove-legacy-accounts
+go run ./cmd/browersfc -remove-legacy-accounts -confirm
+```
 
 **JWT**
 
-- Issued after successful authentication
+- Issued only after using a passkey, and never renewed
 - Signed using the secret from `JWT_SECRET_FILE`
 - Read from the `token` cookie, or else the `Authorization: Bearer <token>` header
-- Contains the user ID, session version, issuer and expiry (1 hour), but no personal data
+- Contains the user ID, session version, issuer, login time and expiry (1 hour), but no personal data
 - Validated on every protected route. The user and role are loaded from the database, so deleting a user or changing a role takes effect immediately
-- Revoked by `POST /api/users/auth/logout`, which ends every session of the user
+- Revoked by `POST /api/auth/logout`, which ends every session of the user
 
 ### Authorization
 
@@ -386,15 +414,14 @@ Role-based access control (**RBAC**) is used throughout the API.
 | Role | Permissions |
 |------|-------------|
 | `admin` | Everything, including all `/api/admin` routes |
-| `player` | Non-admin routes |
-| `fan` | Non-admin routes (default for new users) |
+| `team` | Non-admin routes (default for new users) |
 
 Some read endpoints are public; the rest require a valid token. See `api/router/`.
 
 ### Security headers
 
 ```text
-Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; ...
+Content-Security-Policy: default-src 'self'; script-src 'self'; ...
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 Referrer-Policy: strict-origin-when-cross-origin
@@ -406,7 +433,7 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 - All request inputs are validated at the handler boundary.
 - Validation uses `github.com/go-playground/validator/v10`.
 - Parameterized queries help prevent SQL injection.
-- CORS is configurable for cross-origin access.
+- CORS allows only the website in `WEB_ORIGIN`.
 
 ### Middleware stack
 
@@ -417,6 +444,7 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
 5. **Body limit middleware** - Rejects request bodies over 1 MiB.
 6. **JWT authentication middleware** - Validates the token and loads the user.
 7. **RBAC middleware** - Enforces role permissions.
+8. **Recent login middleware** - Protects sensitive operations.
 
 ### Security events
 
@@ -439,8 +467,8 @@ browersfc-api/
 ├── cmd/browersfc/                    # Application entry point
 ├── config/                           # Configuration loading
 │   ├── app.go                        # App configuration
-│   ├── oauth.go                      # OAuth2 setup
-│   └── security.go                   # Security configuration
+│   ├── security.go                   # Security configuration
+│   └── web.go                        # Website that uses the API
 ├── docs/                             # Swagger/OpenAPI documentation
 ├── domain/                           # Entities and repository interfaces
 │   ├── *_repository.go               # Repository interfaces (ports)
@@ -448,7 +476,9 @@ browersfc-api/
 ├── helper/                           # Utility functions
 ├── internal/                         # Internal-only packages
 │   ├── domain/service/               # Domain services
-│   └── infrastructure/persistence/   # Database adapters
+│   └── infrastructure/
+│       ├── passkey/                  # WebAuthn verification
+│       └── persistence/              # Database adapters
 ├── pkg/                              # Shared packages
 │   ├── jwt/                          # JWT token handling
 │   ├── logger/                       # Structured logging
@@ -536,7 +566,7 @@ go run ./cmd/browersfc -seed
 
 This command populates the database with sample:
 
-- Users and roles (fake `@example.com` accounts, which cannot log in through Google)
+- Users and roles (fake `@example.com` accounts, which need an invitation to log in)
 - Five teams with full squads, and their players
 - Three seasons of matches, with lineups, player statistics and standings that agree with the results
 - Articles

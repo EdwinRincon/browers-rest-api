@@ -19,8 +19,10 @@ type User struct {
 	Role       *Role
 	// SessionVersion identifies the tokens that are still valid. RevokeSessions changes it.
 	SessionVersion uint64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// HasPasskey reports whether the user can log in. Only queries set it.
+	HasPasskey bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // IsValid performs comprehensive domain validation for the user.

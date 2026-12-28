@@ -27,8 +27,6 @@ type Player struct {
 	Lineups          []Lineup     `gorm:"foreignKey:PlayerID;constraint:OnDelete:RESTRICT;" json:"lineups,omitempty" form:"lineups" swaggerignore:"true"`
 	PlayerStats      []PlayerStat `gorm:"foreignKey:PlayerID;constraint:OnDelete:RESTRICT;" json:"player_stats,omitempty" swaggerignore:"true"`
 	MVPCount         uint8        `gorm:"type:smallint;not null;default:0;" json:"mvp_count" form:"mvp_count"`
-	UserID           *string      `gorm:"index;" json:"user_id,omitempty" form:"user_id"`
-	User             *User        `gorm:"foreignKey:UserID;constraint:OnUpdate:CASCADE,OnDelete:SET NULL" json:"user,omitempty" form:"user" swaggerignore:"true"`
 	CreatedAt        time.Time    `gorm:"type:timestamp;autoCreateTime;" json:"created_at,omitempty"`
 	UpdatedAt        time.Time    `gorm:"type:timestamp;autoUpdateTime;" json:"updated_at,omitempty"`
 }

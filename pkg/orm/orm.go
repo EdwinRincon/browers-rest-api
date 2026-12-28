@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/EdwinRincon/browersfc-api/config"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -47,6 +49,9 @@ func initializeDatabase() error {
 	configureConnectionPool(sqlDB)
 
 	if err := Migrate(gormDB); err != nil {
+		return err
+	}
+	if err := EnsureRoles(gormDB); err != nil {
 		return err
 	}
 
@@ -100,11 +105,14 @@ func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(&model.User{}); err != nil {
 		return fmt.Errorf("error migrating user table: %w", err)
 	}
+	if err := db.AutoMigrate(&model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{}); err != nil {
+		return fmt.Errorf("error migrating authentication tables: %w", err)
+	}
 	if err := db.AutoMigrate(&model.Article{}); err != nil {
 		return fmt.Errorf("error migrating article table: %w", err)
 	}
 
-	// Step 3: Player (depends on User, but UserID is nullable)
+	// Step 3: Player
 	if err := db.AutoMigrate(&model.Player{}); err != nil {
 		return fmt.Errorf("error migrating player table: %w", err)
 	}
@@ -128,5 +136,18 @@ func Migrate(db *gorm.DB) error {
 		return fmt.Errorf("error migrating player_stat table: %w", err)
 	}
 
+	return nil
+}
+
+// EnsureRoles creates the roles that accounts can have, unless they exist.
+func EnsureRoles(db *gorm.DB) error {
+	roles := make([]model.Role, 0, len(domain.Roles()))
+	for _, role := range domain.Roles() {
+		roles = append(roles, model.Role{Name: role.Name, Description: role.Description})
+	}
+	err := db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "name"}}, DoNothing: true}).Create(&roles).Error
+	if err != nil {
+		return fmt.Errorf("error creating roles: %w", err)
+	}
 	return nil
 }

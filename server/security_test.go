@@ -23,11 +23,19 @@ import (
 	"github.com/EdwinRincon/browersfc-api/pkg/logger"
 )
 
-const testSecret = "test-secret-with-at-least-32-bytes!!"
+const (
+	testSecret = "test-secret-with-at-least-32-bytes!!"
+	testOrigin = "https://club.example.com"
+)
 
 var (
 	adminRole = &domain.Role{ID: 1, Name: "admin"}
-	fanRole   = &domain.Role{ID: 2, Name: "fan"}
+	teamRole  = &domain.Role{ID: 2, Name: "team"}
+)
+
+const (
+	adminID = "0b7e0f6e-3c1d-4f0e-9a51-2f3f4d0c1a01"
+	teamID  = "0b7e0f6e-3c1d-4f0e-9a51-2f3f4d0c1a02"
 )
 
 // userStore is an in-memory user repository.
@@ -69,7 +77,7 @@ func (roleStore) GetRoleByID(_ context.Context, id uint64) (*domain.Role, error)
 	if id == adminRole.ID {
 		return adminRole, nil
 	}
-	return fanRole, nil
+	return teamRole, nil
 }
 
 func (roleStore) GetPaginatedRoles(context.Context, string, string, int, int) ([]domain.Role, int64, error) {
@@ -94,19 +102,20 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	t.Setenv("JWT_SECRET_FILE", secretFile)
+	t.Setenv("WEB_ORIGIN", testOrigin)
 	logs := &bytes.Buffer{}
 	logger.Setup(logger.LogConfig{Output: logs, Format: logger.JSONFormat})
 
 	store := &userStore{users: map[string]domain.User{
-		"admin-id": {ID: "admin-id", Username: "admin@example.com", RoleID: 1, Role: adminRole},
-		"fan-id":   {ID: "fan-id", Username: "fan@example.com", RoleID: 2, Role: fanRole},
+		adminID: {ID: adminID, Username: "admin@example.com", RoleID: 1, Role: adminRole},
+		teamID:  {ID: teamID, Username: "team@example.com", RoleID: 2, Role: teamRole},
 	}}
 	s := NewServer()
 	services := initializeServices(&Repositories{
 		User: store, Role: roleStore{}, Authentication: persistence.NewAuthenticationRepository(s.JWTSecret),
 		Lineup: lineupStore{}, Match: matchStore{}, Player: playerStore{},
 	})
-	initializeRoutes(s.Router, initializeHandlers(services), services)
+	initializeRoutes(s.Router, initializeHandlers(services, s.Web), services)
 	return &app{T: t, router: s.Router, services: services, store: store, logs: logs}
 }
 
@@ -144,40 +153,40 @@ func TestUserDataIsAdminOnly(t *testing.T) {
 	a := newApp(t)
 	for _, path := range []string{"/api/users", "/api/users/private@example.com"} {
 		a.wantStatus(a.do(http.MethodGet, path, "", nil), http.StatusUnauthorized)
-		a.wantStatus(a.do(http.MethodGet, path, a.token("fan-id"), nil), http.StatusForbidden)
-		a.wantStatus(a.do(http.MethodGet, path, a.token("admin-id"), nil), http.StatusOK)
+		a.wantStatus(a.do(http.MethodGet, path, a.token(teamID), nil), http.StatusForbidden)
+		a.wantStatus(a.do(http.MethodGet, path, a.token(adminID), nil), http.StatusOK)
 	}
 }
 
 func TestRoleChangeAppliesToExistingTokens(t *testing.T) {
 	a := newApp(t)
-	token := a.token("admin-id")
+	token := a.token(adminID)
 	a.wantStatus(a.do(http.MethodGet, "/api/admin/roles", token, nil), http.StatusOK)
 
-	demoted := a.store.users["admin-id"]
-	demoted.RoleID, demoted.Role = fanRole.ID, fanRole
-	a.store.users["admin-id"] = demoted
+	demoted := a.store.users[adminID]
+	demoted.RoleID, demoted.Role = teamRole.ID, teamRole
+	a.store.users[adminID] = demoted
 	a.wantStatus(a.do(http.MethodGet, "/api/admin/roles", token, nil), http.StatusForbidden)
 }
 
 func TestDeletedUserTokenIsRejected(t *testing.T) {
 	a := newApp(t)
-	token := a.token("admin-id")
-	delete(a.store.users, "admin-id")
+	token := a.token(adminID)
+	delete(a.store.users, adminID)
 	a.wantStatus(a.do(http.MethodGet, "/api/admin/roles", token, nil), http.StatusUnauthorized)
 }
 
 func TestLogoutRevokesTokenAndClearsCookie(t *testing.T) {
 	a := newApp(t)
-	token := a.token("admin-id")
+	token := a.token(adminID)
 
-	w := a.do(http.MethodPost, "/api/users/auth/logout", token, nil)
+	w := a.do(http.MethodPost, "/api/auth/logout", token, nil)
 	a.wantStatus(w, http.StatusNoContent)
 	if c := w.Header().Get("Set-Cookie"); !strings.HasPrefix(c, "token=;") || !strings.Contains(c, "Max-Age=0") {
 		t.Errorf("Set-Cookie = %q, want the token cookie cleared", c)
 	}
 	a.wantStatus(a.do(http.MethodGet, "/api/admin/roles", token, nil), http.StatusUnauthorized)
-	a.wantStatus(a.do(http.MethodGet, "/api/admin/roles", a.token("admin-id"), nil), http.StatusOK)
+	a.wantStatus(a.do(http.MethodGet, "/api/admin/roles", a.token(adminID), nil), http.StatusOK)
 }
 
 func TestForgedOrIncompleteTokensAreRejected(t *testing.T) {
@@ -191,12 +200,12 @@ func TestForgedOrIncompleteTokensAreRejected(t *testing.T) {
 		return token
 	}
 	tests := map[string]string{
-		"no expiry":           sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "sub": "admin-id", "username": "x", "role": "admin"}),
-		"expired":             sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "sub": "admin-id", "exp": 1}),
-		"wrong issuer":        sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "other", "sub": "admin-id", "exp": exp, "role": "admin"}),
-		"other algorithm":     sign(jwtlib.SigningMethodHS512, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "sub": "admin-id", "exp": exp, "role": "admin"}),
-		"alg none":            sign(jwtlib.SigningMethodNone, jwtlib.UnsafeAllowNoneSignatureType, jwtlib.MapClaims{"iss": "browersfc-api", "sub": "admin-id", "exp": exp, "role": "admin"}),
-		"wrong key":           sign(jwtlib.SigningMethodHS256, []byte("another-secret-with-32-bytes-or-more"), jwtlib.MapClaims{"iss": "browersfc-api", "sub": "admin-id", "exp": exp}),
+		"no expiry":           sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "sub": adminID, "username": "x", "role": "admin"}),
+		"expired":             sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "sub": adminID, "exp": 1}),
+		"wrong issuer":        sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "other", "sub": adminID, "exp": exp, "role": "admin"}),
+		"other algorithm":     sign(jwtlib.SigningMethodHS512, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "sub": adminID, "exp": exp, "role": "admin"}),
+		"alg none":            sign(jwtlib.SigningMethodNone, jwtlib.UnsafeAllowNoneSignatureType, jwtlib.MapClaims{"iss": "browersfc-api", "sub": adminID, "exp": exp, "role": "admin"}),
+		"wrong key":           sign(jwtlib.SigningMethodHS256, []byte("another-secret-with-32-bytes-or-more"), jwtlib.MapClaims{"iss": "browersfc-api", "sub": adminID, "exp": exp}),
 		"role claim, no user": sign(jwtlib.SigningMethodHS256, []byte(testSecret), jwtlib.MapClaims{"iss": "browersfc-api", "exp": exp, "username": "x", "role": "admin"}),
 	}
 	for name, token := range tests {
@@ -213,7 +222,7 @@ func TestForgedOrIncompleteTokensAreRejected(t *testing.T) {
 
 func TestDatabaseFailureDuringAuthenticationIsNotReportedAsUnauthorized(t *testing.T) {
 	a := newApp(t)
-	token := a.token("admin-id")
+	token := a.token(adminID)
 	a.store.err = errors.New("database is down")
 	w := a.do(http.MethodGet, "/api/admin/roles", token, nil)
 	a.wantStatus(w, http.StatusInternalServerError)
@@ -264,7 +273,7 @@ func (r *countingReader) Read(p []byte) (int, error) {
 func TestRequestBodySizeIsLimited(t *testing.T) {
 	a := newApp(t)
 	body := &countingReader{}
-	a.wantStatus(a.do(http.MethodPost, "/api/admin/roles", a.token("admin-id"), body), http.StatusBadRequest)
+	a.wantStatus(a.do(http.MethodPost, "/api/admin/teams", a.token(adminID), body), http.StatusBadRequest)
 	if body.n > 2<<20 {
 		t.Errorf("server read %d bytes of the body, want about 1 MiB at most", body.n)
 	}
@@ -282,12 +291,12 @@ func TestInvalidRequestIDIsReplaced(t *testing.T) {
 
 func TestLogsContainNoEmailAddresses(t *testing.T) {
 	a := newApp(t)
-	a.do(http.MethodGet, "/api/users/private@example.com", a.token("admin-id"), nil)
-	a.do(http.MethodGet, "/api/users", a.token("fan-id"), nil)
+	a.do(http.MethodGet, "/api/users/private@example.com", a.token(adminID), nil)
+	a.do(http.MethodGet, "/api/users", a.token(teamID), nil)
 	if strings.Contains(a.logs.String(), "@example.com") {
 		t.Errorf("logs contain an email address: %s", a.logs)
 	}
-	if !strings.Contains(a.logs.String(), `"user_id":"admin-id"`) {
+	if !strings.Contains(a.logs.String(), `"user_id":"`+adminID+`"`) {
 		t.Error("logs do not identify the user by ID")
 	}
 }

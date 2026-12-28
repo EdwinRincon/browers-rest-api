@@ -99,6 +99,12 @@ func (s *UserDomainService) UpdateUser(ctx context.Context, id string, user *dom
 		return nil, domain.ErrInvalidData
 	}
 
+	if user.RoleID != existingUser.RoleID {
+		if err := s.requireAnotherAdmin(ctx, existingUser); err != nil {
+			return nil, err
+		}
+	}
+
 	if err := s.userRepository.UpdateUser(ctx, id, user); err != nil {
 		return nil, fmt.Errorf("failed to update user: %w", err)
 	}
@@ -117,5 +123,25 @@ func (s *UserDomainService) DeleteUser(ctx context.Context, id string) error {
 		return domain.ErrRecordNotFound
 	}
 
+	if err := s.requireAnotherAdmin(ctx, user); err != nil {
+		return err
+	}
+
 	return s.userRepository.DeleteUser(ctx, id)
+}
+
+// requireAnotherAdmin stops the user from losing the admin role if nobody else could log in
+// to manage the club.
+func (s *UserDomainService) requireAnotherAdmin(ctx context.Context, user *domain.User) error {
+	if user.Role == nil || user.Role.Name != domain.RoleAdmin {
+		return nil
+	}
+	others, err := s.userRepository.CountOtherActiveAdmins(ctx, user.ID)
+	if err != nil {
+		return fmt.Errorf("failed to count administrators: %w", err)
+	}
+	if others == 0 {
+		return domain.ErrLastAdmin
+	}
+	return nil
 }

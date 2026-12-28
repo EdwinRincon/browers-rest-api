@@ -53,7 +53,7 @@ func newSecurityConfig() SecurityConfig {
 	isDev := IsDevelopment()
 
 	// Build script sources based on environment
-	scriptSrc := []string{"'self'", "https://apis.google.com"}
+	scriptSrc := []string{"'self'"}
 	if isDev {
 		// Allow unsafe-inline only in development for easier debugging
 		scriptSrc = append(scriptSrc, "'unsafe-inline'")
@@ -65,12 +65,12 @@ func newSecurityConfig() SecurityConfig {
 			DefaultSrc:     []string{"'self'"},
 			ScriptSrc:      scriptSrc,
 			StyleSrc:       []string{"'self'", "'unsafe-inline'"},
-			ImgSrc:         []string{"'self'", "https://*.googleusercontent.com", "data:"},
-			ConnectSrc:     []string{"'self'", "https://accounts.google.com"},
+			ImgSrc:         []string{"'self'", "data:"},
+			ConnectSrc:     []string{"'self'"},
 			FontSrc:        []string{"'self'"},
 			ObjectSrc:      []string{"'none'"},
 			MediaSrc:       []string{"'self'"},
-			FrameSrc:       []string{"'self'", "https://accounts.google.com"},
+			FrameSrc:       []string{"'self'"},
 			FrameAncestors: []string{"'none'"},
 		},
 		CookieConfig: CookieSecurityConfig{

@@ -29,7 +29,6 @@ func (m *PlayerHTTPMapper) DTOToDomain(dto *dto.CreatePlayerRequest) *domain.Pla
 		Position:         dto.Position,
 		Injured:          dto.Injured,
 		CareerSummary:    dto.CareerSummary,
-		UserID:           dto.UserID,
 	}
 }
 
@@ -73,9 +72,6 @@ func (m *PlayerHTTPMapper) UpdateDTOToDomain(dto *dto.UpdatePlayerRequest, exist
 	}
 	if dto.CareerSummary != nil {
 		player.CareerSummary = *dto.CareerSummary
-	}
-	if dto.UserID.Set {
-		player.UserID = dto.UserID.Value
 	}
 
 	return &player
@@ -122,6 +118,41 @@ func (m *PlayerHTTPMapper) DomainListToDTO(entities []domain.Player) []dto.Playe
 		if response != nil {
 			result[i] = *response
 		}
+	}
+	return result
+}
+
+// DomainToPublicDTO converts a domain.Player to the data that visitors can see
+func (m *PlayerHTTPMapper) DomainToPublicDTO(entity *domain.Player) *dto.PublicPlayerResponse {
+	if entity == nil {
+		return nil
+	}
+
+	return &dto.PublicPlayerResponse{
+		ID:               entity.ID,
+		NickName:         entity.NickName,
+		Height:           entity.Height,
+		Country:          entity.Country,
+		SecondaryCountry: entity.SecondaryCountry,
+		Foot:             entity.Foot,
+		SquadNumber:      entity.SquadNumber,
+		Rating:           entity.Rating,
+		Matches:          entity.Matches,
+		YCards:           entity.YCards,
+		RCards:           entity.RCards,
+		Goals:            entity.Goals,
+		Assists:          entity.Assists,
+		Saves:            entity.Saves,
+		Position:         entity.Position,
+		CareerSummary:    entity.CareerSummary,
+		MVPCount:         entity.MVPCount,
+	}
+}
+
+func (m *PlayerHTTPMapper) DomainListToPublicDTO(entities []domain.Player) []dto.PublicPlayerResponse {
+	result := make([]dto.PublicPlayerResponse, len(entities))
+	for i := range entities {
+		result[i] = *m.DomainToPublicDTO(&entities[i])
 	}
 	return result
 }

@@ -15,6 +15,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const defaultPlayerSort = "created_at"
+
 type PlayerHandler struct {
 	PlayerDomainService *domainservice.PlayerDomainService
 	PlayerMapper        *httpMapper.PlayerHTTPMapper
@@ -78,16 +80,15 @@ func (h *PlayerHandler) CreatePlayer(c *gin.Context) {
 
 // GetPlayerByID godoc
 // @Summary      Get a player by ID
-// @Description  Returns the details of a player by its ID
+// @Description  Returns the public profile of a player by its ID
 // @Tags         players
 // @ID           getPlayerByID
 // @Param        id   path      int  true  "Player ID"
-// @Success      200  {object}  dto.PlayerResponse  "Player retrieved successfully"
+// @Success      200  {object}  dto.PublicPlayerResponse  "Player retrieved successfully"
 // @Failure      400  {object}  helper.AppError "Invalid input"
 // @Failure      404  {object}  helper.AppError "Player not found"
 // @Failure      500  {object}  helper.AppError "Internal server error"
 // @Router       /players/{id} [get]
-// @Security     BearerAuth
 func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 	playerID := c.Param("id")
 	id, err := strconv.ParseUint(playerID, 10, 64)
@@ -109,7 +110,7 @@ func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 		return
 	}
 
-	playerResponse := h.PlayerMapper.DomainToDTO(player)
+	playerResponse := h.PlayerMapper.DomainToPublicDTO(player)
 
 	helper.WriteSuccessResponse(c, http.StatusOK, playerResponse, "Player retrieved successfully")
 }
@@ -120,12 +121,11 @@ func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 // @Tags         players
 // @ID           getPlayerByNickName
 // @Param        nickname  path      string  true  "Nickname"
-// @Success      200       {object}  dto.PlayerResponse "Player retrieved successfully"
+// @Success      200       {object}  dto.PublicPlayerResponse "Player retrieved successfully"
 // @Failure      400       {object}  helper.AppError "Invalid input"
 // @Failure      404       {object}  helper.AppError "Player not found"
 // @Failure      500       {object}  helper.AppError "Internal server error"
 // @Router       /players/nickname/{nickname} [get]
-// @Security     BearerAuth
 func (h *PlayerHandler) GetPlayerByNickName(c *gin.Context) {
 	nickname := c.Param("nickname")
 
@@ -143,13 +143,38 @@ func (h *PlayerHandler) GetPlayerByNickName(c *gin.Context) {
 		return
 	}
 
-	playerResponse := h.PlayerMapper.DomainToDTO(player)
+	playerResponse := h.PlayerMapper.DomainToPublicDTO(player)
 
 	helper.WriteSuccessResponse(c, http.StatusOK, playerResponse, "Player retrieved successfully")
 }
 
+// GetPublicPlayers godoc
+// @Summary Get the public profile of the players
+// @Description Retrieve players with pagination, optional sorting, and ordering.
+// @Tags players
+// @Accept json
+// @Produce json
+// @Param page query int false "Page number" default(0)
+// @Param pageSize query int false "Page size" default(10)
+// @Param sort query string false "Sort field"
+// @Param order query string false "Sort order" Enums(asc, desc) default(desc)
+// @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.PublicPlayerResponse, totalCount=int}}
+// @Failure 400 {object} helper.AppError "Invalid input"
+// @Failure 500 {object} helper.AppError "Internal server error"
+// @Router /players [get]
+func (h *PlayerHandler) GetPublicPlayers(c *gin.Context) {
+	sort := c.DefaultQuery("sort", defaultPlayerSort)
+	// The order would reveal the personal data that the public profile leaves out
+	if sort == "age" || sort == "injured" {
+		sort = defaultPlayerSort
+	}
+	h.writePlayers(c, sort, func(players []domain.Player) any {
+		return h.PlayerMapper.DomainListToPublicDTO(players)
+	})
+}
+
 // GetPaginatedPlayers godoc
-// @Summary Get paginated players
+// @Summary Get paginated players with their personal data
 // @Description Retrieve players with pagination, optional sorting, and ordering.
 // @Tags players
 // @Accept json
@@ -161,10 +186,16 @@ func (h *PlayerHandler) GetPlayerByNickName(c *gin.Context) {
 // @Success 200 {object} helper.AppSuccess{data=helper.PaginatedResponse{items=[]dto.PlayerResponse, totalCount=int}}
 // @Failure 400 {object} helper.AppError "Invalid input"
 // @Failure 500 {object} helper.AppError "Internal server error"
-// @Router /players [get]
+// @Router /admin/players [get]
 // @Security BearerAuth
 func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "created_at")
+	h.writePlayers(c, c.DefaultQuery("sort", defaultPlayerSort), func(players []domain.Player) any {
+		return h.PlayerMapper.DomainListToDTO(players)
+	})
+}
+
+// writePlayers responds with a page of players in the format that toDTO returns.
+func (h *PlayerHandler) writePlayers(c *gin.Context, sort string, toDTO func([]domain.Player) any) {
 	order := c.DefaultQuery("order", "desc")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
@@ -190,7 +221,7 @@ func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
 	}
 
 	response := helper.PaginatedResponse{
-		Items:      h.PlayerMapper.DomainListToDTO(players),
+		Items:      toDTO(players),
 		TotalCount: total,
 	}
 

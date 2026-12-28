@@ -145,11 +145,6 @@ func TestUpdateTellsNullFromOmitted(t *testing.T) {
 			requireOK(t, serve(http.MethodPut, "/ps/:id", "/ps/7", body, h.UpdatePlayerStat).Code)
 			return repo.stored.TeamID != nil
 		}},
-		{"player user", "user_id", func(t *testing.T, body string) bool {
-			repo, h := newPlayerFixture()
-			requireOK(t, serve(http.MethodPut, "/p/:id", "/p/7", body, h.UpdatePlayer).Code)
-			return repo.stored.UserID != nil
-		}},
 		{"team next match", "next_match_id", func(t *testing.T, body string) bool {
 			repo := &editableTeam{stored: domain.Team{ID: 7, FullName: "Browers", ShortName: "BFC", PrimaryColor: "#000000", SecondaryColor: "#ffffff", Shield: "https://example.com/s.png", NextMatchID: ptr(uint64(9))}}
 			h := NewTeamHandler(domainservice.NewTeamDomainService(repo))
@@ -158,7 +153,7 @@ func TestUpdateTellsNullFromOmitted(t *testing.T) {
 		}},
 		{"user birthdate", "birthdate", func(t *testing.T, body string) bool {
 			repo := &editableUser{stored: domain.User{ID: userID, Name: "Ana", LastName: "Diaz", Username: "ana@example.com", RoleID: 1, Birthdate: &birthdate}}
-			h := newTestUserHandler(repo, nil)
+			h := newTestUserHandler(repo)
 			requireOK(t, serve(http.MethodPut, "/u/:id", "/u/"+userID, body, h.UpdateUser).Code)
 			return repo.stored.Birthdate != nil
 		}},
@@ -215,7 +210,7 @@ func (f *editableUser) UpdateUser(_ context.Context, _ string, user *domain.User
 func newPlayerFixture() (*fakePlayers, *PlayerHandler) {
 	repo := &fakePlayers{stored: domain.Player{
 		ID: 7, NickName: "Nick", Height: 180, Country: "ES", SecondaryCountry: "CO", Foot: "R", Age: 20,
-		SquadNumber: 9, Rating: 80, Goals: 5, Position: "del", CareerSummary: "Summary", UserID: ptr("user"),
+		SquadNumber: 9, Rating: 80, Goals: 5, Position: "del", CareerSummary: "Summary",
 	}}
 	return repo, NewPlayerHandler(domainservice.NewPlayerDomainService(repo))
 }
@@ -231,7 +226,7 @@ func TestUpdatePlayerAppliesInjuredZeroAndEmptyValues(t *testing.T) {
 	if !got.Injured || got.Rating != 0 || got.CareerSummary != "" || got.SecondaryCountry != "" {
 		t.Errorf("request not applied: %+v", got)
 	}
-	if got.NickName != "Nick" || got.Goals != 5 || got.UserID == nil {
+	if got.NickName != "Nick" || got.Goals != 5 {
 		t.Errorf("omitted fields changed: %+v", got)
 	}
 
@@ -257,7 +252,7 @@ func TestCreatePlayerKeepsRatingAndInjured(t *testing.T) {
 func TestUpdateUserRemovesImages(t *testing.T) {
 	const id = "7d444840-9dc0-11d1-b245-5ffdce74fad2"
 	repo := &editableUser{stored: domain.User{ID: id, Name: "Ana", LastName: "Diaz", Username: "ana@example.com", RoleID: 1, ImgProfile: "https://example.com/a.png", ImgBanner: "https://example.com/b.png"}}
-	h := newTestUserHandler(repo, nil)
+	h := newTestUserHandler(repo)
 
 	w := serve(http.MethodPut, "/users/:id", "/users/"+id, `{"img_profile":""}`, h.UpdateUser)
 	if w.Code != http.StatusOK {

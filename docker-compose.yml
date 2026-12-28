@@ -9,11 +9,9 @@ services:
       - "5050"
     environment:
       - PORT=${PORT:-5050}
-      - OAUTH_CLIENT_ID=${OAUTH_CLIENT_ID}
-      - OAUTH_REDIRECT_URL=${OAUTH_REDIRECT_URL}
+      - WEB_ORIGIN=${WEB_ORIGIN}
       - DB_URL_FILE=/run/secrets/db_url
       - JWT_SECRET_FILE=/run/secrets/jwt_secret
-      - OAUTH_CLIENT_SECRET_FILE=/run/secrets/oauth_client_secret
     deploy:
       resources:
         limits:
@@ -31,7 +29,6 @@ services:
     secrets:
       - db_url
       - jwt_secret
-      - oauth_client_secret
     read_only: true
     cap_drop:
       - ALL
@@ -83,5 +80,3 @@ secrets:
     file: ./secrets/db_url.txt
   jwt_secret:
     file: ./secrets/jwt_secret.txt
-  oauth_client_secret:
-    file: ./secrets/oauth_client_secret.txt

@@ -12,40 +12,6 @@ func NewRoleHTTPMapper() *RoleHTTPMapper {
 	return &RoleHTTPMapper{}
 }
 
-// DTOToDomain converts a CreateRoleRequest DTO to a domain.Role entity
-func (m *RoleHTTPMapper) DTOToDomain(roleDTO *dto.CreateRoleRequest) *domain.Role {
-	if roleDTO == nil {
-		return nil
-	}
-	description := ""
-	if roleDTO.Description != nil {
-		description = *roleDTO.Description
-	}
-
-	return &domain.Role{
-		Name:        roleDTO.Name,
-		Description: description,
-	}
-}
-
-// UpdateDTOToDomain converts an UpdateRoleRequest DTO to a domain.Role entity
-func (m *RoleHTTPMapper) UpdateDTOToDomain(roleDTO *dto.UpdateRoleRequest) *domain.Role {
-	if roleDTO == nil {
-		return nil
-	}
-
-	domainRole := &domain.Role{}
-
-	if roleDTO.Name != nil {
-		domainRole.Name = *roleDTO.Name
-	}
-	if roleDTO.Description != nil {
-		domainRole.Description = *roleDTO.Description
-	}
-
-	return domainRole
-}
-
 // DomainToDTO converts a domain.Role to RoleResponse DTO
 func (m *RoleHTTPMapper) DomainToDTO(role *domain.Role) *dto.RoleResponse {
 	if role == nil {

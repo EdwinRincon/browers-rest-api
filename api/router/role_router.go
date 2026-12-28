@@ -17,8 +17,4 @@ func InitializeRoleRoutes(r *gin.Engine, roleHandler *handler.RoleHandler, authS
 	// Read
 	adminRoles.GET("", roleHandler.GetPaginatedRoles)
 	adminRoles.GET("/:id", roleHandler.GetRoleByID)
-	// Write
-	adminRoles.POST("", roleHandler.CreateRole)
-	adminRoles.PUT("/:id", roleHandler.UpdateRole)
-	adminRoles.DELETE("/:id", roleHandler.DeleteRole)
 }

@@ -11,14 +11,6 @@ import (
 func InitializeUserRoutes(r *gin.Engine, userHandler *handler.UserHandler, authService *service.AuthenticationDomainService) {
 	api := r.Group(constants.APIBasePath)
 	{
-		// Public routes - OAuth2 Authentication
-		authGroup := api.Group("/users/auth")
-		{
-			authGroup.GET("/google", userHandler.LoginWithGoogle)
-			authGroup.GET("/google/callback", userHandler.GoogleCallback)
-			authGroup.POST("/logout", middleware.JwtAuthMiddleware(authService), userHandler.Logout)
-		}
-
 		// Any user can read their own data; other users' data is personal, so admin only
 		users := api.Group("/users")
 		users.Use(middleware.JwtAuthMiddleware(authService))
@@ -30,7 +22,7 @@ func InitializeUserRoutes(r *gin.Engine, userHandler *handler.UserHandler, authS
 
 		// Admin routes
 		adminUsers := api.Group("/admin/users")
-		adminUsers.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin))
+		adminUsers.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin), middleware.RecentLoginMiddleware())
 		{
 			adminUsers.POST("", userHandler.CreateUser)
 			adminUsers.PUT("/:id", userHandler.UpdateUser)

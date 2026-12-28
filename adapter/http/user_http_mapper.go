@@ -73,6 +73,7 @@ func (m *UserHTTPMapper) DomainToDTO(user *domain.User, _ *dto.RoleShort) *dto.U
 		Username:   user.Username,
 		ImgProfile: user.ImgProfile,
 		ImgBanner:  user.ImgBanner,
+		HasPasskey: user.HasPasskey,
 		CreatedAt:  user.CreatedAt,
 		UpdatedAt:  user.UpdatedAt,
 	}

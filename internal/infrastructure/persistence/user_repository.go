@@ -73,7 +73,8 @@ func (ur *UserRepositoryImpl) GetPaginatedUsers(ctx context.Context, sort string
 
 	// Build the data query with eager loading
 	query := ur.db.WithContext(ctx).Model(&model.User{}).
-		Preload("Role")
+		Preload("Role").
+		Preload("Passkeys", func(db *gorm.DB) *gorm.DB { return db.Select("id", "user_id") })
 
 	// Apply sorting (safe and validated)
 	col, raw, err := BuildOrderClause(EntityUser, sort, order)
@@ -119,8 +120,30 @@ func (ur *UserRepositoryImpl) UpdateUser(ctx context.Context, id string, user *d
 		Updates(userModel).Error
 }
 
+// DeleteUser deletes the user with everything that gives access to the account.
 func (ur *UserRepositoryImpl) DeleteUser(ctx context.Context, id string) error {
-	return ur.db.WithContext(ctx).Delete(&model.User{}, whereID, id).Error
+	return ur.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, access := range []any{&model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{}} {
+			if err := tx.Where(whereUserID, id).Delete(access).Error; err != nil {
+				return fmt.Errorf("failed to delete user access: %w", err)
+			}
+		}
+		return tx.Delete(&model.User{}, whereID, id).Error
+	})
+}
+
+// CountOtherActiveAdmins counts the administrators with a passkey, except the given user.
+func (ur *UserRepositoryImpl) CountOtherActiveAdmins(ctx context.Context, userID string) (int64, error) {
+	var count int64
+	err := ur.db.WithContext(ctx).Model(&model.User{}).
+		Joins("JOIN roles ON roles.id = users.role_id").
+		Where("roles.name = ? AND users.id <> ?", domain.RoleAdmin, userID).
+		Where("EXISTS (SELECT 1 FROM passkeys WHERE passkeys.user_id = users.id)").
+		Count(&count).Error
+	if err != nil {
+		return 0, fmt.Errorf("failed to count administrators: %w", err)
+	}
+	return count, nil
 }
 
 // RevokeSessions increments the session version, which existing tokens no longer match.

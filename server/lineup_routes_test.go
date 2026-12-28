@@ -54,7 +54,7 @@ func TestLineupRoutesReadTheirPathParameter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
-			w := a.do(http.MethodGet, tt.path, a.token("fan-id"), nil)
+			w := a.do(http.MethodGet, tt.path, a.token(teamID), nil)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d; body: %s", w.Code, w.Body)
 			}

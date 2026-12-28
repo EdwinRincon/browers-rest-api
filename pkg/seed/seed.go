@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/EdwinRincon/browersfc-api/config"
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"github.com/brianvoe/gofakeit/v7"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 )
 
@@ -95,7 +95,7 @@ func seedAt(db *gorm.DB, now time.Time) error {
 	})
 }
 
-// requireNoLeagueData allows existing roles and users, which a Google login may have created.
+// requireNoLeagueData allows existing roles and users, which the first administrator needs.
 func requireNoLeagueData(db *gorm.DB) error {
 	for _, table := range []any{&model.Season{}, &model.Team{}, &model.Player{}, &model.Match{}} {
 		var count int64
@@ -115,7 +115,6 @@ type seeder struct {
 	now  time.Time
 
 	roles   map[string]uint64
-	users   []model.User // Users with the player role
 	teams   []model.Team
 	seasons []model.Season
 	players []model.Player
@@ -161,17 +160,7 @@ func (s *seeder) between(low, high int) uint8 {
 }
 
 func (s *seeder) seedRoles() error {
-	roles := []model.Role{
-		{Name: "admin", Description: "Administrator with full access"},
-		{Name: "coach", Description: "Team coach with management permissions"},
-		{Name: "player", Description: "Registered player"},
-		{Name: "referee", Description: "Match official"},
-		{Name: "fan", Description: "Regular user with limited access"},
-	}
-	if err := s.db.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "name"}},
-		DoNothing: true,
-	}).Create(&roles).Error; err != nil {
+	if err := orm.EnsureRoles(s.db); err != nil {
 		return err
 	}
 
@@ -222,7 +211,7 @@ func (s *seeder) seedSeasons() error {
 }
 
 func (s *seeder) seedUsers() error {
-	roleNames := []string{"admin", "coach", "referee", "fan", "player", "player", "player", "player", "player"}
+	roleNames := []string{domain.RoleAdmin, domain.RoleTeam, domain.RoleTeam, domain.RoleTeam}
 
 	users := make([]model.User, len(roleNames))
 	for i, role := range roleNames {
@@ -240,16 +229,7 @@ func (s *seeder) seedUsers() error {
 			RoleID:     s.roles[role],
 		}
 	}
-	if err := s.db.Create(&users).Error; err != nil {
-		return err
-	}
-
-	for _, user := range users {
-		if user.RoleID == s.roles["player"] {
-			s.users = append(s.users, user)
-		}
-	}
-	return nil
+	return s.db.Create(&users).Error
 }
 
 // seedPlayers creates a full squad per team. Career totals are set later, from the stats.
@@ -273,11 +253,6 @@ func (s *seeder) seedPlayers() error {
 			}
 			if s.chance(0.3) {
 				player.SecondaryCountry = s.fake.CountryAbr()
-			}
-			// The first players of the first team have an account
-			if i := len(s.players); i < len(s.users) {
-				player.UserID = &s.users[i].ID
-				player.Age = ageAt(*s.users[i].Birthdate, s.now)
 			}
 			s.players = append(s.players, player)
 		}
@@ -630,15 +605,6 @@ func (s *seeder) seedArticles() error {
 // imageURL returns a placeholder on a reserved domain.
 func imageURL(folder, name string) string {
 	return fmt.Sprintf("https://example.com/%s/%s.png", folder, name)
-}
-
-// ageAt returns the full years between a birthdate and a later time.
-func ageAt(birthdate, at time.Time) uint8 {
-	age := at.Year() - birthdate.Year()
-	if birthdate.AddDate(age, 0, 0).After(at) {
-		age--
-	}
-	return uint8(age) // #nosec G115 -- seeded users are at most 36
 }
 
 // truncate cuts a text to a number of bytes without splitting a character.

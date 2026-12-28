@@ -17,32 +17,6 @@ func NewRoleDomainService(roleRepository domain.RoleRepository) *RoleDomainServi
 	}
 }
 
-// CreateRole creates a new role with domain validation.
-func (s *RoleDomainService) CreateRole(ctx context.Context, role *domain.Role) (*domain.Role, error) {
-	// Domain validation
-	if !role.IsValid() {
-		return nil, domain.ErrInvalidData
-	}
-
-	// Check if role already exists
-	existingRole, err := s.roleRepository.GetRoleByName(ctx, role.Name)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check existing role: %w", err)
-	}
-	if existingRole != nil {
-		return nil, domain.ErrRecordAlreadyExists
-	}
-
-	// Create through repository (adapter handles conversion)
-	err = s.roleRepository.CreateRole(ctx, role)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create role: %w", err)
-	}
-
-	// Return the created role as domain entity
-	return role, nil
-}
-
 // GetRoleByID retrieves a role by its ID with domain logic.
 func (s *RoleDomainService) GetRoleByID(ctx context.Context, id uint64) (*domain.Role, error) {
 	if id == 0 {
@@ -77,79 +51,6 @@ func (s *RoleDomainService) GetRoleByName(ctx context.Context, name string) (*do
 	return domainRole, nil
 }
 
-// UpdateRole updates an existing role with domain validation.
-func (s *RoleDomainService) UpdateRole(ctx context.Context, role *domain.Role) (*domain.Role, error) {
-	// Domain validation
-	if !role.IsValid() {
-		return nil, domain.ErrInvalidData
-	}
-
-	// Check if role exists
-	existingRole, err := s.roleRepository.GetRoleByID(ctx, role.ID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check existing role: %w", err)
-	}
-	if existingRole == nil {
-		return nil, domain.ErrRecordNotFound
-	}
-
-	// Check if name is being changed to an existing name
-	if existingRole.Name != role.Name {
-		conflictingRole, err := s.roleRepository.GetRoleByName(ctx, role.Name)
-		if err != nil {
-			return nil, fmt.Errorf("failed to check name conflict: %w", err)
-		}
-		if conflictingRole != nil && conflictingRole.ID != role.ID {
-			return nil, domain.ErrRecordAlreadyExists
-		}
-	}
-
-	// Update through repository
-	err = s.roleRepository.UpdateRole(ctx, role)
-	if err != nil {
-		return nil, fmt.Errorf("failed to update role: %w", err)
-	}
-
-	updatedRole, err := s.roleRepository.GetRoleByID(ctx, role.ID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to fetch updated role: %w", err)
-	}
-	if updatedRole == nil {
-		return nil, domain.ErrRecordNotFound
-	}
-
-	return updatedRole, nil
-}
-
-// DeleteRole deletes a role with domain business rules.
-func (s *RoleDomainService) DeleteRole(ctx context.Context, id uint64) error {
-	if id == 0 {
-		return domain.ErrInvalidData
-	}
-
-	// Get role to check business rules
-	domainRole, err := s.roleRepository.GetRoleByID(ctx, id)
-	if err != nil {
-		return fmt.Errorf("failed to get role for deletion: %w", err)
-	}
-	if domainRole == nil {
-		return domain.ErrRecordNotFound
-	}
-
-	// Apply domain business rules
-	if !domainRole.CanBeDeleted() {
-		return domain.ErrCannotDeleteSystemRole
-	}
-
-	// Proceed with deletion
-	err = s.roleRepository.DeleteRole(ctx, id)
-	if err != nil {
-		return fmt.Errorf("failed to delete role: %w", err)
-	}
-
-	return nil
-}
-
 // GetPaginatedRoles retrieves paginated roles with domain conversion.
 func (s *RoleDomainService) GetPaginatedRoles(ctx context.Context, sort string, order string, page int, pageSize int) ([]*domain.Role, int64, error) {
 
@@ -180,38 +81,4 @@ func (s *RoleDomainService) GetPaginatedRoles(ctx context.Context, sort string, 
 	}
 
 	return domainRolePointers, total, nil
-}
-
-// ValidateRole performs comprehensive domain validation on a role.
-func (s *RoleDomainService) ValidateRole(role *domain.Role) error {
-	if role == nil {
-		return domain.ErrInvalidData
-	}
-
-	// Use domain entity validation
-	if !role.IsValid() {
-		return domain.ErrInvalidData
-	}
-
-	return nil
-}
-
-// GetSystemRoles returns the default system roles.
-func (s *RoleDomainService) GetSystemRoles() []*domain.Role {
-	return []*domain.Role{
-		{Name: domain.RoleAdmin, Description: "Administrator with full access"},
-		{Name: domain.RolePlayer, Description: "Player with limited access"},
-		{Name: domain.RoleCoach, Description: "Coach with team management access"},
-	}
-}
-
-// IsSystemRole checks if a role is a system role.
-func (s *RoleDomainService) IsSystemRole(roleName string) bool {
-	systemRoles := s.GetSystemRoles()
-	for _, role := range systemRoles {
-		if role.Name == roleName {
-			return true
-		}
-	}
-	return false
 }

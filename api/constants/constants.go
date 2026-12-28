@@ -2,9 +2,8 @@ package constants
 
 // User Roles
 const (
-	RoleAdmin   = "admin"
-	RolePlayer  = "player"
-	RoleDefault = "fan"
+	RoleAdmin = "admin"
+	RoleTeam  = "team" // Members of the club without access to the administration
 )
 
 // Common error messages
@@ -13,7 +12,6 @@ const (
 	MsgInvalidTeamID     = "Invalid team ID"
 	MsgInvalidPlayerID   = "Invalid player ID"
 	MsgInvalidUserID     = "Invalid user ID"
-	MsgInvalidRoleData   = "Invalid role data"
 	MsgInvalidSeasonData = "Invalid season data"
 	MsgInvalidData       = "Invalid data"
 	MsgInvalidTeamData   = "Invalid team data"

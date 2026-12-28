@@ -50,7 +50,10 @@ func (s *AuthenticationDomainService) Authenticate(ctx context.Context, token st
 		return nil, fmt.Errorf("%w: session was revoked", domain.ErrInvalidToken)
 	}
 
-	return &domain.AuthenticatedUser{ID: user.ID, Username: user.Username, Role: user.Role.Name}, nil
+	// Tokens are issued only after a passkey was verified, and they are never renewed
+	return &domain.AuthenticatedUser{
+		ID: user.ID, Username: user.Username, Role: user.Role.Name, AuthenticatedAt: claims.IssuedAt,
+	}, nil
 }
 
 // RevokeSessions invalidates every token issued to the user so far.
