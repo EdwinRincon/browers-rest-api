@@ -95,9 +95,12 @@ func (h *RoleHandler) CreateRole(c *gin.Context) {
 
 	createdRole, err := h.RoleDomainService.CreateRole(ctx, domainRole)
 	if err != nil {
-		if err == domain.ErrRecordAlreadyExists {
+		switch err {
+		case domain.ErrRecordAlreadyExists:
 			helper.WriteErrorResponse(c, helper.NewConflictError("role", "A role with this name already exists"))
-		} else {
+		case domain.ErrInvalidData:
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidRoleData))
+		default:
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		}
 		return
@@ -150,6 +153,8 @@ func (h *RoleHandler) UpdateRole(c *gin.Context) {
 		switch err {
 		case domain.ErrRecordNotFound:
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("role"))
+		case domain.ErrInvalidData:
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidRoleData))
 		case domain.ErrRecordAlreadyExists:
 			helper.WriteErrorResponse(c, helper.NewConflictError("role", "A role with these details already exists"))
 		default:

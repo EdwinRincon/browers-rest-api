@@ -58,6 +58,9 @@ func (h *TeamHandler) CreateTeam(c *gin.Context) {
 	createdTeam, err := h.TeamDomainService.CreateTeam(ctx, team)
 	if err != nil {
 		switch {
+		case errors.Is(err, domain.ErrInvalidData):
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidTeamData))
+			return
 		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("team", "A team with this name already exists"))
 			return
@@ -192,6 +195,8 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("team"))
+		} else if errors.Is(err, domain.ErrInvalidData) {
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidTeamData))
 		} else if errors.Is(err, domain.ErrRecordAlreadyExists) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("team", "A team with this name already exists"))
 		} else {

@@ -7,7 +7,7 @@ import (
 type CreateUserRequest struct {
 	Name     string `json:"name" binding:"required,min=2,max=35"`
 	LastName string `json:"last_name" binding:"required,min=2,max=35"`
-	Username string `json:"username" binding:"required,min=3,max=50,alphanum"`
+	Username string `json:"username" binding:"required,email,max=50"`
 	RoleID   uint64 `json:"role_id,omitempty" binding:"omitempty,gte=0,lte=255"`
 }
 

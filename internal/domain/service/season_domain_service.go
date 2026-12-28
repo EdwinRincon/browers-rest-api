@@ -121,7 +121,7 @@ func (s *SeasonDomainService) UpdateSeason(ctx context.Context, id uint64, seaso
 
 	// Validate domain rules
 	if !season.IsValid() {
-		return fmt.Errorf("season fails domain validation")
+		return domain.ErrInvalidData
 	}
 
 	// Check if season exists

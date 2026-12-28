@@ -380,6 +380,9 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 		case errors.Is(err, domain.ErrRecordAlreadyExists):
 			helper.WriteErrorResponse(c, helper.NewConflictError("username", "Username already exists"))
 			return
+		case errors.Is(err, domain.ErrInvalidData):
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("user", constants.MsgInvalidUserData))
+			return
 		default:
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 			return
@@ -514,6 +517,10 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 		}
 		if errors.Is(err, domain.ErrRecordAlreadyExists) {
 			helper.WriteErrorResponse(c, helper.NewConflictError("username", "Username already exists"))
+			return
+		}
+		if errors.Is(err, domain.ErrInvalidData) {
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("user", constants.MsgInvalidUserData))
 			return
 		}
 		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))

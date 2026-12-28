@@ -62,9 +62,12 @@ func (h *SeasonHandler) CreateSeason(c *gin.Context) {
 	// Use domain service (hexagonal architecture)
 	domainSeason := h.SeasonMapper.DTOToDomain(&createRequest)
 	if err := h.SeasonDomainService.CreateSeason(ctx, domainSeason); err != nil {
-		if err == domain.ErrRecordAlreadyExists {
+		switch err {
+		case domain.ErrRecordAlreadyExists:
 			helper.WriteErrorResponse(c, helper.NewConflictError("season", "A season with this year already exists"))
-		} else {
+		case domain.ErrInvalidData:
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidSeasonData))
+		default:
 			helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 		}
 		return
@@ -259,6 +262,8 @@ func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 		switch err {
 		case domain.ErrRecordNotFound:
 			helper.WriteErrorResponse(c, helper.NewNotFoundError("season"))
+		case domain.ErrInvalidData:
+			helper.WriteErrorResponse(c, helper.NewBadRequestError("body", constants.MsgInvalidSeasonData))
 		case domain.ErrRecordAlreadyExists:
 			helper.WriteErrorResponse(c, helper.NewConflictError("year", "A season with this year already exists"))
 		default:

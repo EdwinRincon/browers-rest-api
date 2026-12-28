@@ -27,7 +27,7 @@ func NewTeamDomainService(teamRepository domain.TeamRepository) *TeamDomainServi
 func (s *TeamDomainService) CreateTeam(ctx context.Context, team *domain.Team) (*domain.Team, error) {
 	// Validate domain entity
 	if !team.IsValid() {
-		return nil, fmt.Errorf("invalid team data")
+		return nil, domain.ErrInvalidData
 	}
 
 	// Check if a team with this name already exists
@@ -124,7 +124,7 @@ func (s *TeamDomainService) UpdateTeam(ctx context.Context, id uint64, updates *
 
 	// Validate updated entity
 	if !existingTeam.IsValid() {
-		return nil, fmt.Errorf("invalid team data after update")
+		return nil, domain.ErrInvalidData
 	}
 
 	// Save updated team
