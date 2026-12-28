@@ -42,7 +42,7 @@ type CookieSecurityConfig struct {
 
 var Config = newSecurityConfig()
 
-// InitSecurityConfig rebuilds Config. Call it after loading .env, because package
+// InitSecurityConfig rebuilds Config. Call it after loading .env.development, because package
 // variables are initialized before main runs.
 func InitSecurityConfig() {
 	Config = newSecurityConfig()

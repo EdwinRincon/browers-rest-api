@@ -23,10 +23,11 @@ func main() {
 	seedDB := flag.Bool("seed", false, "Seed the database with initial data")
 	flag.Parse()
 
-	// Load environment variables for local development
+	// Load the local development settings. .env holds the production settings and is
+	// read only by Docker Compose, so a local run never reaches the production database.
 	if os.Getenv("GIN_MODE") != "release" {
-		if err := godotenv.Load(".env"); err != nil {
-			slog.Warn("Error loading .env file, relying on environment variables", "error", err)
+		if err := godotenv.Load(".env.development"); err != nil {
+			slog.Warn("Could not load .env.development, relying on environment variables", "error", err)
 		}
 	}
 

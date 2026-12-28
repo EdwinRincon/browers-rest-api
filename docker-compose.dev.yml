@@ -1,0 +1,22 @@
+# Local development database only. The API itself runs with "go run ./cmd/browersfc".
+name: browersfc-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: browersfc
+      POSTGRES_PASSWORD: browersfc
+      POSTGRES_DB: browersfc
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U browersfc"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db_data:
