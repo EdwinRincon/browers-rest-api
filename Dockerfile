@@ -37,7 +37,7 @@ RUN GOOS=linux GOARCH="$TARGETARCH" go build -ldflags="-s -w" -o /app/app ./cmd/
 # =========================
 FROM --platform=$BUILDPLATFORM alpine:3.25
 
-RUN apk add --no-cache ca-certificates tzdata curl && \
+RUN apk add --no-cache ca-certificates tzdata && \
     addgroup -S appgroup && adduser -S appuser -G appgroup
 
 COPY --from=builder /app/app /usr/local/bin/app

@@ -32,6 +32,11 @@ services:
       - db_url
       - jwt_secret
       - oauth_client_secret
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
   nginx:
@@ -58,6 +63,16 @@ services:
         max-file: "3"
     depends_on:
       - api
+    cap_drop:
+      - ALL
+    # Needed to bind port 80 and to run the workers as the nginx user
+    cap_add:
+      - CHOWN
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:
