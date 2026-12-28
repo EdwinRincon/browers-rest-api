@@ -6,7 +6,7 @@ ARG BUILDPLATFORM=linux/amd64
 # =========================
 # STAGE 1: Builder
 # =========================
-FROM --platform=$BUILDPLATFORM golang:1.26.3-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 
 WORKDIR /app
 COPY go.mod go.sum ./
@@ -35,7 +35,7 @@ RUN GOOS=linux GOARCH="$TARGETARCH" go build -ldflags="-s -w" -o /app/app ./cmd/
 # =========================
 # STAGE 2: Production
 # =========================
-FROM --platform=$BUILDPLATFORM alpine:3.23
+FROM --platform=$BUILDPLATFORM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata curl && \
     addgroup -S appgroup && adduser -S appuser -G appgroup
