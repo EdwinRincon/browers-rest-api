@@ -219,9 +219,12 @@ func BuildOrderClause(entityType EntityType, sort, order string) (clause.OrderBy
 	}
 
 	if config.IsRelation {
-		// Whitelisted raw SQL fragment for relationship sorts
-		sql := fmt.Sprintf("%s %s", config.SQLFragment, strings.ToUpper(string(sortOrder)))
-		return clause.OrderByColumn{}, sql, nil
+		// Built only from constants, so no request text reaches the raw SQL
+		direction := " ASC"
+		if sortOrder == SortOrderDesc {
+			direction = " DESC"
+		}
+		return clause.OrderByColumn{}, config.SQLFragment + direction, nil
 	}
 
 	// Safe structured clause for direct fields
