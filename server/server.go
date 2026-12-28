@@ -201,23 +201,23 @@ func initializeRepositories(db *gorm.DB, jwtSecret []byte, verifier domain.Passk
 // initializeServices creates and configures the domain services.
 func initializeServices(repos *Repositories) *Services {
 	// Create domain services using domain factory (core business logic)
-	roleDomainService := CreateRoleDomainService(repos.Role)
-	seasonDomainService := CreateSeasonDomainService(repos.Season)
-	userDomainService := CreateUserDomainService(repos.User)
-	teamDomainService := CreateTeamDomainService(repos.Team)
-	playerDomainService := CreatePlayerDomainService(repos.Player)
-	playerTeamDomainService := CreatePlayerTeamDomainService(repos.PlayerTeam, repos.Player, repos.Team, repos.Season)
-	lineupDomainService := CreateLineupDomainService(repos.Lineup, repos.Match, repos.Player)
-	matchDomainService := CreateMatchDomainService(repos.Match)
-	teamStatsDomainService := CreateTeamStatsDomainService(repos.TeamStat, repos.Team, repos.Season)
-	playerStatsDomainService := CreatePlayerStatsDomainService(repos.PlayerStat, repos.Player, repos.Match, repos.Season, repos.Team)
-	articleDomainService := CreateArticleDomainService(repos.Article, repos.Season)
-	authenticationDomainService := CreateAuthenticationDomainService(repos.Authentication, repos.User)
+	roleDomainService := domainservice.NewRoleDomainService(repos.Role)
+	seasonDomainService := domainservice.NewSeasonDomainService(repos.Season)
+	userDomainService := domainservice.NewUserDomainService(repos.User)
+	teamDomainService := domainservice.NewTeamDomainService(repos.Team)
+	playerDomainService := domainservice.NewPlayerDomainService(repos.Player)
+	playerTeamDomainService := domainservice.NewPlayerTeamDomainService(repos.PlayerTeam, repos.Player, repos.Team, repos.Season)
+	lineupDomainService := domainservice.NewLineupDomainService(repos.Lineup, repos.Match, repos.Player)
+	matchDomainService := domainservice.NewMatchDomainService(repos.Match)
+	teamStatsDomainService := domainservice.NewTeamStatsDomainService(repos.TeamStat, repos.Team, repos.Season)
+	playerStatsDomainService := domainservice.NewPlayerStatsDomainService(repos.PlayerStat, repos.Player, repos.Match, repos.Season, repos.Team)
+	articleDomainService := domainservice.NewArticleDomainService(repos.Article, repos.Season)
+	authenticationDomainService := domainservice.NewAuthenticationDomainService(repos.Authentication, repos.User)
 
 	return &Services{
 		// Domain services (core - business rules)
 		AuthenticationDomain: authenticationDomainService,
-		PasskeyDomain:        CreatePasskeyDomainService(repos.User, repos.Passkey, repos.Invitation, repos.AuthChallenge, repos.PasskeyVerifier),
+		PasskeyDomain:        domainservice.NewPasskeyDomainService(repos.User, repos.Passkey, repos.Invitation, repos.AuthChallenge, repos.PasskeyVerifier),
 		PlayerDomain:         playerDomainService,
 		PlayerTeamDomain:     playerTeamDomainService,
 		RoleDomain:           roleDomainService,

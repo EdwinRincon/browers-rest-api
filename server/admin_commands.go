@@ -7,6 +7,7 @@ import (
 
 	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/domain"
+	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"gorm.io/gorm"
@@ -24,7 +25,7 @@ func InviteAdmin(ctx context.Context, db *gorm.DB, web config.Web, email string)
 		return "", errors.New("the admin role does not exist")
 	}
 
-	users := CreateUserDomainService(persistence.NewUserRepository(db))
+	users := domainservice.NewUserDomainService(persistence.NewUserRepository(db))
 	user, err := users.GetUserByUsername(ctx, email)
 	switch {
 	case errors.Is(err, domain.ErrRecordNotFound):
@@ -37,7 +38,7 @@ func InviteAdmin(ctx context.Context, db *gorm.DB, web config.Web, email string)
 		return "", fmt.Errorf("prepare the administrator: %w", err)
 	}
 
-	passkeys := CreatePasskeyDomainService(persistence.NewUserRepository(db), persistence.NewPasskeyRepository(db),
+	passkeys := domainservice.NewPasskeyDomainService(persistence.NewUserRepository(db), persistence.NewPasskeyRepository(db),
 		persistence.NewInvitationRepository(db), persistence.NewAuthChallengeRepository(db), nil)
 	token, _, err := passkeys.CreateInvitation(ctx, user.ID)
 	if err != nil {
