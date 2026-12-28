@@ -87,7 +87,7 @@ func (h *TeamHandler) CreateTeam(c *gin.Context) {
 // @Security BearerAuth
 func (h *TeamHandler) GetTeamByID(c *gin.Context) {
 	teamID := c.Param("id")
-	id, err := strconv.ParseUint(teamID, 10, 64)
+	id, err := strconv.ParseUint(teamID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidTeamID))
 		return
@@ -145,25 +145,15 @@ func (h *TeamHandler) GetClub(c *gin.Context) {
 // @Router /teams [get]
 // @Security BearerAuth
 func (h *TeamHandler) GetPaginatedTeams(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "id")
-	order := c.DefaultQuery("order", "asc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 100 {
-		pageSize = 10
-	}
+	params := readListParams(c, "id", "asc", 100)
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	teams, total, err := h.TeamDomainService.GetPaginatedTeams(ctx, sort, order, page, pageSize)
+	teams, total, err := h.TeamDomainService.GetPaginatedTeams(ctx, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 
@@ -192,7 +182,7 @@ func (h *TeamHandler) GetPaginatedTeams(c *gin.Context) {
 // @Security BearerAuth
 func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 	teamID := c.Param("id")
-	id, err := strconv.ParseUint(teamID, 10, 64)
+	id, err := strconv.ParseUint(teamID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidTeamID))
 		return
@@ -251,7 +241,7 @@ func (h *TeamHandler) UpdateTeam(c *gin.Context) {
 // @Security BearerAuth
 func (h *TeamHandler) DeleteTeam(c *gin.Context) {
 	teamID := c.Param("id")
-	id, err := strconv.ParseUint(teamID, 10, 64)
+	id, err := strconv.ParseUint(teamID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidTeamID))
 		return

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
@@ -160,28 +159,15 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 // @Router /users [get]
 // @Security BearerAuth
 func (h *UserHandler) GetPaginatedUsers(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "created_at")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "asc"
-	}
+	params := readListParams(c, "created_at", "desc", maxPageSize)
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	users, total, err := h.UserDomainService.GetPaginatedUsers(ctx, sort, order, page, pageSize)
+	users, total, err := h.UserDomainService.GetPaginatedUsers(ctx, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 

@@ -85,7 +85,7 @@ func (h *ArticleHandler) CreateArticle(c *gin.Context) {
 // @Router       /articles/{id} [get]
 func (h *ArticleHandler) GetArticleByID(c *gin.Context) {
 	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	id, err := strconv.ParseUint(idStr, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidID))
 		return
@@ -128,7 +128,7 @@ func (h *ArticleHandler) GetArticleByID(c *gin.Context) {
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /articles [get]
 func (h *ArticleHandler) GetPaginatedArticles(c *gin.Context) {
-	params := readListParams(c, "created_at", "desc")
+	params := readListParams(c, "created_at", "desc", maxPageSize)
 	seasonID, ok := readFilterID(c, "season_id")
 	if !ok {
 		return
@@ -140,7 +140,7 @@ func (h *ArticleHandler) GetPaginatedArticles(c *gin.Context) {
 
 	articles, total, err := h.ArticleDomainService.GetPaginatedArticles(ctx, seasonID, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 
@@ -169,7 +169,7 @@ func (h *ArticleHandler) GetPaginatedArticles(c *gin.Context) {
 // @Security     BearerAuth
 func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	id, err := strconv.ParseUint(idStr, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidID))
 		return
@@ -230,7 +230,7 @@ func (h *ArticleHandler) UpdateArticle(c *gin.Context) {
 // @Security     BearerAuth
 func (h *ArticleHandler) DeleteArticle(c *gin.Context) {
 	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	id, err := strconv.ParseUint(idStr, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", constants.MsgInvalidID))
 		return

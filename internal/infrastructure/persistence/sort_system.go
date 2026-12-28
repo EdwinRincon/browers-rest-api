@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/EdwinRincon/browersfc-api/domain"
 	"gorm.io/gorm/clause"
 )
 
@@ -147,7 +148,7 @@ func BuildOrderClause(entityType EntityType, sort, order string) (clause.OrderBy
 
 	config, exists := entityConfig[sort]
 	if !exists {
-		return clause.OrderByColumn{}, "", fmt.Errorf("invalid sort field: %s", sort)
+		return clause.OrderByColumn{}, "", fmt.Errorf("%w: sort field %q", domain.ErrInvalidData, sort)
 	}
 
 	sortOrder := SortOrder(strings.ToLower(order))

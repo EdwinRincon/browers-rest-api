@@ -96,7 +96,7 @@ func (h *SquadMemberHandler) GetSquadMemberByID(c *gin.Context) {
 // @Router /squad-members [get]
 // @Security BearerAuth
 func (h *SquadMemberHandler) GetPaginatedSquadMembers(c *gin.Context) {
-	params := readListParams(c, "created_at", "desc")
+	params := readListParams(c, "created_at", "desc", maxPageSize)
 	seasonID, ok := readFilterID(c, "season_id")
 	if !ok {
 		return
@@ -106,7 +106,7 @@ func (h *SquadMemberHandler) GetPaginatedSquadMembers(c *gin.Context) {
 
 	squadMembers, total, err := h.SquadMemberDomainService.GetPaginatedSquadMembers(ctx, seasonID, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 	response := helper.PaginatedResponse{

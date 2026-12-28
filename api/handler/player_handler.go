@@ -91,7 +91,7 @@ func (h *PlayerHandler) CreatePlayer(c *gin.Context) {
 // @Router       /players/{id} [get]
 func (h *PlayerHandler) GetPlayerByID(c *gin.Context) {
 	playerID := c.Param("id")
-	id, err := strconv.ParseUint(playerID, 10, 64)
+	id, err := strconv.ParseUint(playerID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))
 		return
@@ -139,7 +139,7 @@ func (h *PlayerHandler) writePublicPlayer(ctx context.Context, c *gin.Context, p
 // @Router /admin/players [get]
 // @Security BearerAuth
 func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
-	params := readListParams(c, "created_at", "desc")
+	params := readListParams(c, "created_at", "desc", maxPageSize)
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
@@ -147,7 +147,7 @@ func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
 
 	players, total, err := h.PlayerDomainService.GetPaginatedPlayers(ctx, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 
@@ -176,7 +176,7 @@ func (h *PlayerHandler) GetPaginatedPlayers(c *gin.Context) {
 // @Security     BearerAuth
 func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	id, err := strconv.ParseUint(idStr, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))
 		return
@@ -238,7 +238,7 @@ func (h *PlayerHandler) UpdatePlayer(c *gin.Context) {
 // @Security     BearerAuth
 func (h *PlayerHandler) DeletePlayer(c *gin.Context) {
 	idStr := c.Param("id")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	id, err := strconv.ParseUint(idStr, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid player ID"))
 		return

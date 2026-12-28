@@ -42,7 +42,7 @@ func NewRoleHandler(roleDomainService *domainservice.RoleDomainService) *RoleHan
 // @Security     BearerAuth
 func (h *RoleHandler) GetRoleByID(c *gin.Context) {
 	roleID := c.Param("id")
-	id, err := strconv.ParseUint(roleID, 10, 64)
+	id, err := strconv.ParseUint(roleID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", msgInvalidRoleID))
 		return
@@ -78,29 +78,16 @@ func (h *RoleHandler) GetRoleByID(c *gin.Context) {
 // @Router /admin/roles [get]
 // @Security BearerAuth
 func (h *RoleHandler) GetPaginatedRoles(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "created_at")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	if page < 0 {
-		page = 0
-	}
-	if pageSize < 1 || pageSize > 100 {
-		pageSize = 10
-	}
-	if order != "asc" && order != "desc" {
-		order = "asc"
-	}
+	params := readListParams(c, "created_at", "desc", 100)
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
 	// Convert page to 1-based indexing for domain service
-	domainRoles, total, err := h.RoleDomainService.GetPaginatedRoles(ctx, sort, order, page, pageSize)
+	domainRoles, total, err := h.RoleDomainService.GetPaginatedRoles(ctx, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 

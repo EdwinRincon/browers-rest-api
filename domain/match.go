@@ -1,6 +1,16 @@
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
+
+var matchStatuses = []string{"scheduled", "in_progress", "completed", "postponed", "cancelled"}
+
+// IsMatchStatus reports whether a match can have the status.
+func IsMatchStatus(status string) bool {
+	return slices.Contains(matchStatuses, status)
+}
 
 // Match represents the core Match entity in the domain layer.
 // This entity contains only business-relevant fields

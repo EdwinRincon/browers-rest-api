@@ -81,7 +81,7 @@ func (h *MatchHandler) CreateMatch(c *gin.Context) {
 // @Security     BearerAuth
 func (h *MatchHandler) GetMatchByID(c *gin.Context) {
 	matchID := c.Param("id")
-	id, err := strconv.ParseUint(matchID, 10, 64)
+	id, err := strconv.ParseUint(matchID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
 		return
@@ -122,8 +122,12 @@ func (h *MatchHandler) GetMatchByID(c *gin.Context) {
 // @Failure 500 {object} helper.AppError "Internal server error"
 // @Router /matches [get]
 func (h *MatchHandler) GetPaginatedMatches(c *gin.Context) {
-	params := readListParams(c, "kickoff", "desc")
+	params := readListParams(c, "kickoff", "desc", maxPageSize)
 	filter := domain.MatchFilter{Status: c.Query("status")}
+	if filter.Status != "" && !domain.IsMatchStatus(filter.Status) {
+		helper.WriteErrorResponse(c, helper.NewBadRequestError("status", "Invalid status"))
+		return
+	}
 	var ok bool
 	if filter.SeasonID, ok = readFilterID(c, "season_id"); !ok {
 		return
@@ -137,7 +141,7 @@ func (h *MatchHandler) GetPaginatedMatches(c *gin.Context) {
 
 	matches, total, err := h.MatchDomainService.GetPaginatedMatches(ctx, filter, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 
@@ -226,7 +230,7 @@ func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {
 // @Security     BearerAuth
 func (h *MatchHandler) UpdateMatch(c *gin.Context) {
 	matchID := c.Param("id")
-	id, err := strconv.ParseUint(matchID, 10, 64)
+	id, err := strconv.ParseUint(matchID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
 		return
@@ -278,7 +282,7 @@ func (h *MatchHandler) UpdateMatch(c *gin.Context) {
 // @Security     BearerAuth
 func (h *MatchHandler) DeleteMatch(c *gin.Context) {
 	matchID := c.Param("id")
-	id, err := strconv.ParseUint(matchID, 10, 64)
+	id, err := strconv.ParseUint(matchID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid match ID"))
 		return

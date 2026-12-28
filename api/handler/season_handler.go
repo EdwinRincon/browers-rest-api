@@ -91,7 +91,7 @@ func (h *SeasonHandler) CreateSeason(c *gin.Context) {
 // @Security     BearerAuth
 func (h *SeasonHandler) GetSeasonByID(c *gin.Context) {
 	seasonID := c.Param("id")
-	id, err := strconv.ParseUint(seasonID, 10, 64)
+	id, err := strconv.ParseUint(seasonID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", errInvalidSeasonID))
 		return
@@ -160,32 +160,16 @@ func (h *SeasonHandler) GetCurrentSeason(c *gin.Context) {
 // @Router /seasons [get]
 // @Security BearerAuth
 func (h *SeasonHandler) GetPaginatedSeasons(c *gin.Context) {
-	sort := c.DefaultQuery("sort", "year")
-	order := c.DefaultQuery("order", "desc")
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "0"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("pageSize", "10"))
-
-	// Validate pagination parameters
-	if page < 0 {
-		page = 0
-	}
-
-	if pageSize < 1 || pageSize > 200 {
-		pageSize = 10
-	}
-
-	if order != "asc" && order != "desc" {
-		order = "asc"
-	}
+	params := readListParams(c, "year", "desc", maxPageSize)
 
 	// Wrap context with timeout for DB/service calls
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
 	// Use domain service (hexagonal architecture)
-	domainSeasons, total, err := h.SeasonDomainService.GetPaginatedSeasons(ctx, sort, order, page, pageSize)
+	domainSeasons, total, err := h.SeasonDomainService.GetPaginatedSeasons(ctx, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
-		helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
+		writeListError(c, err)
 		return
 	}
 
@@ -217,7 +201,7 @@ func (h *SeasonHandler) GetPaginatedSeasons(c *gin.Context) {
 // @Security     BearerAuth
 func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 	seasonID := c.Param("id")
-	id, err := strconv.ParseUint(seasonID, 10, 64)
+	id, err := strconv.ParseUint(seasonID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", errInvalidSeasonID))
 		return
@@ -297,7 +281,7 @@ func (h *SeasonHandler) UpdateSeason(c *gin.Context) {
 // @Security     BearerAuth
 func (h *SeasonHandler) SetCurrentSeason(c *gin.Context) {
 	seasonID := c.Param("id")
-	id, err := strconv.ParseUint(seasonID, 10, 64)
+	id, err := strconv.ParseUint(seasonID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", errInvalidSeasonID))
 		return
@@ -340,7 +324,7 @@ func (h *SeasonHandler) SetCurrentSeason(c *gin.Context) {
 // @Security     BearerAuth
 func (h *SeasonHandler) DeleteSeason(c *gin.Context) {
 	seasonID := c.Param("id")
-	id, err := strconv.ParseUint(seasonID, 10, 64)
+	id, err := strconv.ParseUint(seasonID, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", errInvalidSeasonID))
 		return

@@ -13,6 +13,10 @@ import (
 const (
 	defaultPageSize = 10
 	maxPageSize     = 200
+	maxPage         = 1_000_000
+
+	// idBits is the size of the positive IDs that the database can hold.
+	idBits = 63
 )
 
 // listParams holds the sorting and the page of a list request.
@@ -22,15 +26,15 @@ type listParams struct {
 }
 
 // readListParams replaces what is missing or invalid with the default values.
-func readListParams(c *gin.Context, defaultSort, defaultOrder string) listParams {
+func readListParams(c *gin.Context, defaultSort, defaultOrder string, maxSize int) listParams {
 	params := listParams{sort: c.DefaultQuery("sort", defaultSort), order: c.DefaultQuery("order", defaultOrder)}
 	params.page, _ = strconv.Atoi(c.Query("page"))
 	params.pageSize, _ = strconv.Atoi(c.Query("pageSize"))
 
-	if params.page < 0 {
+	if params.page < 0 || params.page > maxPage {
 		params.page = 0
 	}
-	if params.pageSize < 1 || params.pageSize > maxPageSize {
+	if params.pageSize < 1 || params.pageSize > maxSize {
 		params.pageSize = defaultPageSize
 	}
 	if params.order != "asc" && params.order != "desc" {
@@ -41,7 +45,7 @@ func readListParams(c *gin.Context, defaultSort, defaultOrder string) listParams
 
 // readID reads the ID in the path. It answers the request and returns false if it is invalid.
 func readID(c *gin.Context, resource string) (uint64, bool) {
-	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	id, err := strconv.ParseUint(c.Param("id"), 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError("id", "Invalid "+resource+" ID"))
 		return 0, false
@@ -56,7 +60,7 @@ func readFilterID(c *gin.Context, name string) (*uint64, bool) {
 	if text == "" {
 		return nil, true
 	}
-	id, err := strconv.ParseUint(text, 10, 64)
+	id, err := strconv.ParseUint(text, 10, idBits)
 	if err != nil {
 		helper.WriteErrorResponse(c, helper.NewBadRequestError(name, "Invalid ID"))
 		return nil, false
@@ -67,6 +71,15 @@ func readFilterID(c *gin.Context, name string) (*uint64, bool) {
 // writeDomainError answers with the error of a domain service.
 func writeDomainError(c *gin.Context, err error, resource string) {
 	helper.WriteErrorResponse(c, domainError(err, resource))
+}
+
+// writeListError answers a failed list, where the sort field is the only data that can be invalid.
+func writeListError(c *gin.Context, err error) {
+	if errors.Is(err, domain.ErrInvalidData) {
+		helper.WriteErrorResponse(c, helper.NewBadRequestError("sort", "Invalid sort field"))
+		return
+	}
+	helper.WriteErrorResponse(c, helper.NewInternalServerError(err))
 }
 
 func domainError(err error, resource string) *helper.AppError {

@@ -67,7 +67,7 @@ func (h *StatisticsHandler) GetPlayerStats(c *gin.Context) {
 	if !ok {
 		return
 	}
-	params := readListParams(c, "goals", "desc")
+	params := readListParams(c, "goals", "desc", maxPageSize)
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 

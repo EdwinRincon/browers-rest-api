@@ -107,7 +107,7 @@ type playerStatsRow struct {
 func (r *StatisticsRepositoryImpl) GetPlayerStats(ctx context.Context, seasonID uint64, sort string, order string, page int, pageSize int) ([]domain.PlayerSeasonStats, int64, error) {
 	column, ok := playerStatsSort[sort]
 	if !ok {
-		return nil, 0, fmt.Errorf("invalid sort field: %s", sort)
+		return nil, 0, fmt.Errorf("%w: sort field %q", domain.ErrInvalidData, sort)
 	}
 	direction := "ASC"
 	if SortOrder(order) == SortOrderDesc {
