@@ -83,6 +83,7 @@ type Handlers struct {
 	PlayerTeam *handler.PlayerTeamHandler
 	Season     *handler.SeasonHandler
 	Match      *handler.MatchHandler
+	Statistics *handler.StatisticsHandler
 	Article    *handler.ArticleHandler
 }
 
@@ -231,6 +232,7 @@ func initializeHandlers(services *Services, web config.Web) *Handlers {
 		Season:     handler.NewSeasonHandler(services.SeasonDomain),
 		Article:    handler.NewArticleHandler(services.ArticleDomain),
 		Match:      handler.NewMatchHandler(services.MatchDomain),
+		Statistics: handler.NewStatisticsHandler(services.StatisticsDomain),
 	}
 }
 
@@ -250,6 +252,7 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	router.InitializeSeasonRoutes(r, handlers.Season, authService)
 	router.InitializeArticleRoutes(r, handlers.Article, authService)
 	router.InitializeMatchRoutes(r, handlers.Match, authService)
+	router.InitializeStatisticsRoutes(r, handlers.Statistics)
 }
 
 // =====================================================
