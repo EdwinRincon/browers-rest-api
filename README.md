@@ -24,10 +24,11 @@ BrowersFC REST API is a backend service for managing football league operations,
 
 - **User management** - Authentication, authorization, and user profiles.
 - **Team management** - Create, update, and manage teams.
-- **Player management** - Manage player information and statistics.
+- **Player management** - Manage players and the squad of each team and season.
 - **Match management** - Schedule, update, and track matches.
 - **Season management** - Organize leagues by season.
-- **Lineup management** - Create and manage match lineups.
+- **Lineups** - Record the lineup of each match and what every player did in it.
+- **Standings and statistics** - Calculated from the matches, never entered by hand.
 - **Article management** - Publish club news and articles.
 
 ## Architecture
@@ -328,15 +329,16 @@ POST   /api/admin/users/:id/invitation  (recent login)
 ### Main resource endpoints
 
 - `/api/teams` - Team management
-- `/api/players` - Public profile of the players, without age or injuries
+- `/api/club` - Team that owns the website, and its current squad
+- `/api/players/:id` - Public profile of a player, without date of birth or injuries
 - `/api/admin/players` - Player management, with all their data
-- `/api/matches` - Match management
+- `/api/matches` - Match management, with filters by season, team and status
+- `/api/matches/:id/players` - Lineups of a match and what each player did
 - `/api/seasons` - Season management
-- `/api/lineups` - Lineup management
+- `/api/seasons/:id/standings` - League table of a season
+- `/api/seasons/:id/player-stats` - Player totals of a season
 - `/api/articles` - News and articles
-- `/api/player-teams` - Player and team assignments
-- `/api/player-stats` - Player statistics
-- `/api/team-stats` - Team statistics
+- `/api/player-teams` - Squads: the players and squad numbers of each team and season
 - `/api/admin/roles` - Roles (read-only)
 
 ## Database
@@ -570,16 +572,17 @@ This command populates the database with sample:
 
 - Users and roles (fake `@example.com` accounts, which need an invitation to log in)
 - Five teams with full squads, and their players
-- Three seasons of matches, with lineups, player statistics and standings that agree with the results
+- Three seasons of matches, with lineups and player data that agree with the results
 - Articles
 
-It needs `GIN_MODE=debug` and a database without league data, and it either creates everything or nothing. With league data already present, it changes nothing. Existing roles and users are kept. To start over, delete the local database (**this erases all its data**) and seed again:
+It needs `GIN_MODE=debug` and a database without league data, and it either creates everything or nothing. With league data already present, it changes nothing. Existing roles and users are kept. To start over, delete the league data and seed again. Accounts and passkeys are kept:
 
 ```bash
-docker compose -f docker-compose.dev.yml down -v
-docker compose -f docker-compose.dev.yml up -d --wait
+go run ./cmd/browersfc -reset-league-data   # erases seasons, teams, players, matches and articles
 go run ./cmd/browersfc -seed
 ```
+
+The API refuses to start on a database with the league tables of an earlier version. `-reset-league-data` also solves that.
 
 ## CI/CD
 
