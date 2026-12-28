@@ -106,12 +106,23 @@ func NewServer() *Server {
 		os.Exit(1)
 	}
 
+	websiteSecret, err := config.GetWebsiteSecret()
+	if err != nil {
+		slog.Error("Failed to read the website secret", "error", err)
+		os.Exit(1)
+	}
+	if websiteSecret == nil && !config.IsDevelopment() {
+		slog.Warn("WEBSITE_SECRET_FILE is not set: every visitor of the website shares the same request limit")
+	}
+
 	// The order matters: the logger must see the result of every later middleware
 	r.Use(
+		middleware.WebsiteVisitorMiddleware(websiteSecret),
 		middleware.StructuredLogger(),
 		middleware.RecoveryMiddleware(),
 		middleware.SecurityHeadersMiddleware(),
 		middleware.CORSMiddleware(web.Origin),
+		middleware.RateLimitMiddleware(),
 		middleware.BodyLimitMiddleware(),
 	)
 

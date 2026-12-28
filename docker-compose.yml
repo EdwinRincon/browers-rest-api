@@ -12,6 +12,7 @@ services:
       - WEB_ORIGIN=${WEB_ORIGIN}
       - DB_URL_FILE=/run/secrets/db_url
       - JWT_SECRET_FILE=/run/secrets/jwt_secret
+      - WEBSITE_SECRET_FILE=/run/secrets/website_secret
     deploy:
       resources:
         limits:
@@ -29,6 +30,7 @@ services:
     secrets:
       - db_url
       - jwt_secret
+      - website_secret
     read_only: true
     cap_drop:
       - ALL
@@ -80,3 +82,5 @@ secrets:
     file: ./secrets/db_url.txt
   jwt_secret:
     file: ./secrets/jwt_secret.txt
+  website_secret:
+    file: ./secrets/website_secret.txt

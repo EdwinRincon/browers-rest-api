@@ -56,3 +56,18 @@ func TestReadSecretDoesNotFollowLinksOutOfItsDirectory(t *testing.T) {
 		t.Error("secret was read through a link to another directory")
 	}
 }
+
+func TestGetWebsiteSecret(t *testing.T) {
+	t.Setenv("WEBSITE_SECRET_FILE", "")
+	if secret, err := GetWebsiteSecret(); secret != nil || err != nil {
+		t.Errorf("without a file = %q, %v; want none", secret, err)
+	}
+	writeSecret(t, "WEBSITE_SECRET_FILE", strings.Repeat("k", 32)+"\n")
+	if secret, err := GetWebsiteSecret(); len(secret) != 32 || err != nil {
+		t.Errorf("valid secret = %d bytes, %v; want 32", len(secret), err)
+	}
+	writeSecret(t, "WEBSITE_SECRET_FILE", "short")
+	if _, err := GetWebsiteSecret(); err == nil {
+		t.Error("a short secret was accepted")
+	}
+}

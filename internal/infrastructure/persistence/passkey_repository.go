@@ -15,6 +15,9 @@ import (
 
 const whereUserID = "user_id = ?"
 
+// maxPendingLogins is far above what the club needs in the few minutes that a login lasts.
+const maxPendingLogins = 1000
+
 // PasskeyRepository implements domain.PasskeyRepository using GORM.
 type PasskeyRepository struct {
 	db *gorm.DB
@@ -179,6 +182,20 @@ func (r *AuthChallengeRepository) Create(ctx context.Context, challenge *domain.
 	}).Error
 	if err != nil {
 		return fmt.Errorf("store challenge: %w", err)
+	}
+	if challenge.UserID == "" {
+		return deleteOldestLogins(db)
+	}
+	return nil
+}
+
+// deleteOldestLogins keeps the logins that anyone can start, without an account, from filling
+// the database. The operations of known users are never deleted.
+func deleteOldestLogins(db *gorm.DB) error {
+	const noUser = "user_id = ''"
+	excess := db.Model(&model.AuthChallenge{}).Select("id").Where(noUser).Order("expires_at DESC, id").Offset(maxPendingLogins)
+	if err := db.Where(noUser).Where("id IN (?)", excess).Delete(&model.AuthChallenge{}).Error; err != nil {
+		return fmt.Errorf("delete the oldest logins: %w", err)
 	}
 	return nil
 }

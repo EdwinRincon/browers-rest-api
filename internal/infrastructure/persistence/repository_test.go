@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -333,5 +334,34 @@ func TestOnlyRevokeSessionsChangesTheSessionVersion(t *testing.T) {
 	}
 	if got.SessionVersion != 1 || got.Name != "Anna" || got.CreatedAt.IsZero() {
 		t.Errorf("version = %d, name = %q, created = %v; want 1, Anna and a creation date", got.SessionVersion, got.Name, got.CreatedAt)
+	}
+}
+
+func TestAnonymousLoginsCannotFillTheDatabase(t *testing.T) {
+	db := newTestDB(t)
+	repo := persistence.NewAuthChallengeRepository(db)
+	create := func(id int, userID string) string {
+		c := &domain.AuthChallenge{
+			ID: fmt.Sprintf("00000000-0000-0000-0000-%012d", id), Purpose: domain.ChallengeLogin, UserID: userID,
+			Session: []byte("{}"), ExpiresAt: time.Now().Add(time.Minute + time.Duration(id)*time.Millisecond),
+		}
+		if err := repo.Create(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+		return c.ID
+	}
+	known := create(0, "11111111-1111-1111-1111-111111111111")
+	oldest := create(1, "")
+	var newest string
+	for i := range 1000 {
+		newest = create(i+2, "")
+	}
+
+	var ids []string
+	if err := db.Table("auth_challenges").Pluck("id", &ids).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1001 || slices.Contains(ids, oldest) || !slices.Contains(ids, known) || !slices.Contains(ids, newest) {
+		t.Errorf("%d challenges; want the newest 1000 logins and the operation of the known user", len(ids))
 	}
 }

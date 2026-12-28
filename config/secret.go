@@ -11,6 +11,8 @@ import (
 // minJWTSecretBytes is the minimum key size for HS256 (RFC 7518, section 3.2).
 const minJWTSecretBytes = 32
 
+const minWebsiteSecretBytes = 32
+
 // readSecret returns the trimmed content of the file named by an environment
 // variable. Reading through os.Root keeps a symbolic link from pointing the
 // application at a file outside the secret's own directory.
@@ -52,6 +54,22 @@ func GetJWTSecret() ([]byte, error) {
 	}
 	if len(secret) < minJWTSecretBytes {
 		return nil, fmt.Errorf("the JWT secret must have at least %d bytes", minJWTSecretBytes)
+	}
+	return []byte(secret), nil
+}
+
+// GetWebsiteSecret returns the secret with which the website proves who it is, or nil if
+// there is none: local development does not need it.
+func GetWebsiteSecret() ([]byte, error) {
+	if os.Getenv("WEBSITE_SECRET_FILE") == "" {
+		return nil, nil
+	}
+	secret, err := readSecret("WEBSITE_SECRET_FILE")
+	if err != nil {
+		return nil, err
+	}
+	if len(secret) < minWebsiteSecretBytes {
+		return nil, fmt.Errorf("the website secret must have at least %d bytes", minWebsiteSecretBytes)
 	}
 	return []byte(secret), nil
 }

@@ -121,6 +121,11 @@ func NewConflictError(resource string, detail string) *AppError {
 	)
 }
 
+// NewTooManyRequestsError creates a user-safe 429 error
+func NewTooManyRequestsError() *AppError {
+	return newAppError(http.StatusTooManyRequests, "Too many requests", withDetail("Try again in a minute"), safe())
+}
+
 // NewInternalServerError creates a 500 error that logs but doesn't expose details
 func NewInternalServerError(err error) *AppError {
 	return newAppError(
