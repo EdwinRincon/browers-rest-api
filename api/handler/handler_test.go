@@ -54,7 +54,7 @@ func (fakeRoles) GetRoleByName(_ context.Context, name string) (*domain.Role, er
 
 func (fakeRoles) GetRoleByID(_ context.Context, id uint64) (*domain.Role, error) {
 	if id == 9 {
-		return &domain.Role{ID: 9, Name: "fan"}, nil
+		return nil, nil
 	}
 	return &domain.Role{ID: id, Name: domain.RoleTeam}, nil
 }

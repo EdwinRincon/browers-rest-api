@@ -24,9 +24,3 @@ func Roles() []Role {
 		{Name: RoleTeam, Description: "Member of the team"},
 	}
 }
-
-// IsAssignable reports whether an account can have the role. Databases from before the
-// passkeys can still hold others.
-func (r *Role) IsAssignable() bool {
-	return r.Name == RoleAdmin || r.Name == RoleTeam
-}

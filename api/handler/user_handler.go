@@ -116,7 +116,7 @@ func (h *UserHandler) CreateUser(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	role, ok := h.assignableRole(ctx, c, createRequest.RoleID)
+	role, ok := h.accountRole(ctx, c, createRequest.RoleID)
 	if !ok {
 		return
 	}
@@ -269,7 +269,7 @@ func (h *UserHandler) UpdateUser(c *gin.Context) {
 	}
 
 	if userUpdateDTO.RoleID != nil {
-		if _, ok := h.assignableRole(ctx, c, *userUpdateDTO.RoleID); !ok {
+		if _, ok := h.accountRole(ctx, c, *userUpdateDTO.RoleID); !ok {
 			return
 		}
 	}
@@ -337,16 +337,16 @@ func (h *UserHandler) DeleteUser(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// assignableRole returns the role that an account is going to have: the team role unless the
+// accountRole returns the role that an account is going to have: the team role unless the
 // request chooses another one. It writes the error response if the role cannot be used.
-func (h *UserHandler) assignableRole(ctx context.Context, c *gin.Context, id uint64) (*domain.Role, bool) {
+func (h *UserHandler) accountRole(ctx context.Context, c *gin.Context, id uint64) (*domain.Role, bool) {
 	var role *domain.Role
 	var err error
 	if id == 0 {
-		role, err = h.RoleDomainService.GetRoleByName(ctx, constants.RoleTeam)
+		role, err = h.RoleDomainService.GetRoleByName(ctx, domain.RoleTeam)
 	} else {
 		role, err = h.RoleDomainService.GetRoleByID(ctx, id)
-		if errors.Is(err, domain.ErrRecordNotFound) || err == nil && !role.IsAssignable() {
+		if errors.Is(err, domain.ErrRecordNotFound) {
 			helper.WriteErrorResponse(c, helper.NewBadRequestError("role_id", "Role not found"))
 			return nil, false
 		}

@@ -394,15 +394,6 @@ go run ./cmd/browersfc -invite-admin admin@example.com
 
 With Docker Compose, run `docker compose run --rm api -invite-admin admin@example.com`. The command prints an invitation link. Anyone who can run it can become an administrator, so protect the server accordingly.
 
-**Accounts of the previous Google login**
-
-Administrators keep their accounts and need an invitation. The users with other roles (`fan`, `player`) can no longer log in, but nothing is deleted automatically. To see what is left, and to delete it permanently after making a backup:
-
-```bash
-go run ./cmd/browersfc -remove-legacy-accounts
-go run ./cmd/browersfc -remove-legacy-accounts -confirm
-```
-
 **JWT**
 
 - Issued only after using a passkey, and never renewed
@@ -582,8 +573,6 @@ It needs `GIN_MODE=debug` and a database without league data, and it either crea
 go run ./cmd/browersfc -reset-league-data   # erases seasons, teams, players, matches and articles
 go run ./cmd/browersfc -seed
 ```
-
-The API refuses to start on a database with the league tables of an earlier version. `-reset-league-data` also solves that.
 
 ## CI/CD
 

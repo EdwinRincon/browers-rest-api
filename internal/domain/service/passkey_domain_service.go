@@ -97,9 +97,6 @@ func (s *PasskeyDomainService) FinishLogin(ctx context.Context, challengeID stri
 	if err != nil {
 		return nil, err
 	}
-	if user.Role == nil || !user.Role.IsAssignable() {
-		return nil, fmt.Errorf("%w: the role of the user has no access", domain.ErrInvalidPasskey)
-	}
 
 	if err := s.passkeys.RecordUse(ctx, login.CredentialID, login.Record, s.now()); err != nil {
 		return nil, err
@@ -113,9 +110,6 @@ func (s *PasskeyDomainService) CreateInvitation(ctx context.Context, userID stri
 	user, err := s.getUser(ctx, userID)
 	if err != nil {
 		return "", time.Time{}, err
-	}
-	if user.Role == nil || !user.Role.IsAssignable() {
-		return "", time.Time{}, fmt.Errorf("%w: the role of the user has no access", domain.ErrInvalidData)
 	}
 
 	secret := make([]byte, invitationTokenBytes)

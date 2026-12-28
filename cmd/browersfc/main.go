@@ -25,8 +25,6 @@ func main() {
 	seedDB := flag.Bool("seed", false, "Seed the database with initial data")
 	resetLeague := flag.Bool("reset-league-data", false, "Permanently delete the league data, but not the accounts (development only)")
 	inviteAdmin := flag.String("invite-admin", "", "Print an invitation link for the administrator with this email")
-	removeLegacy := flag.Bool("remove-legacy-accounts", false, "Report the accounts of the previous Google login")
-	confirm := flag.Bool("confirm", false, "With -remove-legacy-accounts, delete them permanently")
 	flag.Parse()
 
 	// Load the local development settings. .env holds the production settings and is
@@ -77,13 +75,6 @@ func main() {
 	if *inviteAdmin != "" {
 		if err := server.RunInviteAdmin(context.Background(), *inviteAdmin); err != nil {
 			slog.Error("Failed to invite the administrator", "error", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if *removeLegacy {
-		if err := server.RunRemoveLegacyAccounts(*confirm); err != nil {
-			slog.Error("Failed to remove the legacy accounts", "error", err)
 			os.Exit(1)
 		}
 		return

@@ -79,19 +79,23 @@ func configureConnectionPool(sqlDB *sql.DB) {
 	sqlDB.SetConnMaxLifetime(time.Hour)
 }
 
+// accountModels returns the tables of the accounts, each after the ones it references.
+func accountModels() []any {
+	return []any{&model.Role{}, &model.User{}, &model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{}}
+}
+
+// leagueModels returns the tables of the league data, each after the ones it references.
+func leagueModels() []any {
+	return []any{
+		&model.Season{}, &model.Team{}, &model.Player{}, &model.SquadMember{},
+		&model.Match{}, &model.MatchPlayer{}, &model.Article{},
+	}
+}
+
 // Migrate creates or updates the database schema. A failure leaves it as it was.
 func Migrate(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := upgradeOldSchema(tx); err != nil {
-			return err
-		}
-		// Each table goes after the ones that its foreign keys reference
-		err := tx.AutoMigrate(
-			&model.Role{}, &model.User{}, &model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{},
-			&model.Season{}, &model.Team{}, &model.Player{}, &model.SquadMember{},
-			&model.Match{}, &model.MatchPlayer{}, &model.Article{},
-		)
-		if err != nil {
+		if err := tx.AutoMigrate(append(accountModels(), leagueModels()...)...); err != nil {
 			return fmt.Errorf("error migrating the schema: %w", err)
 		}
 		return nil

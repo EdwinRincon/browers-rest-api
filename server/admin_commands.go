@@ -65,25 +65,3 @@ func RunInviteAdmin(ctx context.Context, email string) error {
 	fmt.Printf("\nInvitation link. It works once, for 24 hours. Do not share it:\n\n%s\n\n", link)
 	return nil
 }
-
-// RunRemoveLegacyAccounts reports the accounts from the Google login, and deletes them if confirmed.
-func RunRemoveLegacyAccounts(confirmed bool) error {
-	db, err := orm.GetDBInstance()
-	if err != nil {
-		return err
-	}
-	found, err := orm.CountLegacyAccounts(db)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("\nLegacy accounts: %d users, %d roles, %d players linked to a user.\n", found.Users, found.Roles, found.LinkedPlayers)
-	if !confirmed {
-		fmt.Print("Nothing was deleted. Make a backup and add -confirm to delete them permanently. The players stay.\n\n")
-		return nil
-	}
-	if err := orm.RemoveLegacyAccounts(db); err != nil {
-		return err
-	}
-	fmt.Print("Deleted.\n\n")
-	return nil
-}
