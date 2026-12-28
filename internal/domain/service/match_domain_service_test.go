@@ -49,6 +49,11 @@ func (squadStore) GetPaginatedSquadMembers(_ context.Context, seasonID *uint64, 
 	return squad, 12, nil
 }
 
+// noFollowers is for the tests where nobody follows the matches.
+type noFollowers struct{}
+
+func (noFollowers) Publish(context.Context, uint64) *domain.LiveMatch { return nil }
+
 func starters(count int) []domain.MatchPlayer {
 	var players []domain.MatchPlayer
 	for i := range count {
@@ -80,7 +85,7 @@ func TestSaveMatchPlayersRules(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &matchStore{}
-			_, err := NewMatchDomainService(store, squadStore{}).SaveMatchPlayers(context.Background(), tt.match, tt.players, tt.mvp)
+			_, err := NewMatchDomainService(store, squadStore{}, noFollowers{}).SaveMatchPlayers(context.Background(), tt.match, tt.players, tt.mvp)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("error = %v, want %v", err, tt.want)
 			}
@@ -110,7 +115,7 @@ func TestMatchWithPlayersKeepsTheClubAndTheSeason(t *testing.T) {
 			if len(players) == 0 {
 				want = nil
 			}
-			if _, err := NewMatchDomainService(store, squadStore{}).UpdateMatch(context.Background(), 1, match); !errors.Is(err, want) {
+			if _, err := NewMatchDomainService(store, squadStore{}, noFollowers{}).UpdateMatch(context.Background(), 1, match); !errors.Is(err, want) {
 				t.Errorf("change the %s with %d players: error = %v, want %v", name, len(players), err, want)
 			}
 		}

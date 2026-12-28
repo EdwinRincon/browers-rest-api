@@ -3,7 +3,7 @@
 [![Test](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/test.yml/badge.svg)](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/test.yml)
 [![Lint](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/lint.yml/badge.svg)](https://github.com/EdwinRincon/browers-rest-api/actions/workflows/lint.yml)
 
-REST API of Browers FC, a 7-a-side football club. It manages seasons, teams, the squad, matches, lineups and news, and calculates the standings and the player statistics from the matches. It sends notifications to the browsers that ask for them. The website is [browersfc-web](https://github.com/EdwinRincon/browersfc-web).
+REST API of Browers FC, a 7-a-side football club. It manages seasons, teams, the squad, matches, lineups and news, and calculates the standings and the player statistics from the matches. During a match it sends the score to the connected browsers, and notifications to those that ask for them. The website is [browersfc-web](https://github.com/EdwinRincon/browersfc-web).
 
 **Stack:** Go, Gin, GORM, PostgreSQL, passkeys (WebAuthn) and Docker.
 
@@ -75,7 +75,7 @@ config/           Settings
 domain/           Entities and repository interfaces
 internal/
 ├── domain/service/    Business rules
-└── infrastructure/    PostgreSQL repositories, passkeys and notifications
+└── infrastructure/    PostgreSQL repositories, passkeys, live scores and notifications
 pkg/              Logging, tokens, schema, sample data and validation
 server/           Dependency wiring
 ```
@@ -99,7 +99,7 @@ TEST_DATABASE_URL='postgresql://postgres:test@localhost:5432/postgres?sslmode=di
 
 ## Deployment
 
-`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS.
+`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS. Run a single instance: the live scores are shared in memory.
 
 ## Security
 

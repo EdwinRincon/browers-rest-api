@@ -106,6 +106,12 @@ func domainError(err error, resource string) *helper.AppError {
 		return helper.NewRuleConflictError(helper.ReasonNotClubMatch, "Only the matches of the club have a lineup")
 	case errors.Is(err, domain.ErrMVPNotInMatch):
 		return helper.NewRuleConflictError(helper.ReasonMVPNotInMatch, "The MVP is not in the match")
+	case errors.Is(err, domain.ErrMatchNotPending):
+		return helper.NewRuleConflictError(helper.ReasonMatchNotPending, "The match has already been played or was cancelled")
+	case errors.Is(err, domain.ErrMatchNotInPlay):
+		return helper.NewRuleConflictError(helper.ReasonMatchNotInPlay, "The match is not in play")
+	case errors.Is(err, domain.ErrPlayerNotInMatch):
+		return helper.NewRuleConflictError(helper.ReasonPlayerNotInMatch, "The player is not in the lineup of the match")
 	default:
 		return helper.NewInternalServerError(err)
 	}

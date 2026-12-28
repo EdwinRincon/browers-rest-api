@@ -85,6 +85,9 @@ const (
 	ReasonPlayerNotInSquad    = "player_not_in_squad"
 	ReasonNotClubMatch        = "not_club_match"
 	ReasonMVPNotInMatch       = "mvp_not_in_match"
+	ReasonMatchNotPending     = "match_not_pending"
+	ReasonMatchNotInPlay      = "match_not_in_play"
+	ReasonPlayerNotInMatch    = "player_not_in_match"
 
 	ReasonTooManySubscriptions = "too_many_subscriptions"
 )

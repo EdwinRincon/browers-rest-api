@@ -113,9 +113,14 @@ func (f *fakeMatches) UpdateMatch(_ context.Context, _ uint64, m *domain.Match) 
 	return nil
 }
 
+// noFollowers is for the tests where nobody follows the matches.
+type noFollowers struct{}
+
+func (noFollowers) Publish(context.Context, uint64) *domain.LiveMatch { return nil }
+
 func TestUpdateMatchAppliesExplicitZeroAndKeepsOmittedFields(t *testing.T) {
 	repo := &fakeMatches{stored: domain.Match{ID: 7, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1, HomeGoals: 1, AwayGoals: 2}}
-	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil))
+	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil, noFollowers{}))
 
 	w := serve(http.MethodPut, "/matches/:id", "/matches/7", `{"home_goals":0}`, h.UpdateMatch)
 	if w.Code != http.StatusOK {
@@ -163,7 +168,7 @@ func (l *listedMatches) GetPaginatedMatches(_ context.Context, filter domain.Mat
 
 func TestMatchListParameters(t *testing.T) {
 	repo := &listedMatches{}
-	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil))
+	h := NewMatchHandler(domainservice.NewMatchDomainService(repo, nil, noFollowers{}))
 	serve(http.MethodGet, "/matches", "/matches?pageSize=1000000&season_id=3&team_id=4&status=completed", "", h.GetPaginatedMatches)
 	if repo.pageSize != 10 {
 		t.Errorf("page size = %d, want the default", repo.pageSize)

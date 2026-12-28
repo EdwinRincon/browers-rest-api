@@ -151,6 +151,19 @@ func TestUserDataIsAdminOnly(t *testing.T) {
 	a.wantStatus(a.do(http.MethodGet, "/api/users", a.token(adminID), nil), http.StatusOK)
 }
 
+func TestOnlyAdministratorsRunTheMatches(t *testing.T) {
+	a := newApp(t)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/api/admin/matches/1/start"},
+		{http.MethodPost, "/api/admin/matches/1/finish"},
+		{http.MethodPost, "/api/admin/matches/1/goals"},
+		{http.MethodDelete, "/api/admin/matches/1/goals/last"},
+	} {
+		a.wantStatus(a.do(route.method, route.path, "", nil), http.StatusUnauthorized)
+		a.wantStatus(a.do(route.method, route.path, a.token(teamID), nil), http.StatusForbidden)
+	}
+}
+
 func TestRoleChangeAppliesToExistingTokens(t *testing.T) {
 	a := newApp(t)
 	token := a.token(adminID)

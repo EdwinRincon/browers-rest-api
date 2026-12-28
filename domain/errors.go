@@ -20,6 +20,9 @@ var (
 	ErrInvalidInvitation   = errors.New("invalid invitation")
 	ErrLastPasskey         = errors.New("cannot delete the last passkey")
 	ErrLastAdmin           = errors.New("cannot remove the last administrator")
+	ErrMatchNotPending     = errors.New("the match is not waiting to be played")
+	ErrMatchNotInPlay      = errors.New("the match is not in play")
+	ErrPlayerNotInMatch    = errors.New("the player is not in the lineup")
 
 	ErrNotificationsDisabled = errors.New("notifications are not configured")
 	ErrSubscriptionGone      = errors.New("the browser cancelled the subscription")

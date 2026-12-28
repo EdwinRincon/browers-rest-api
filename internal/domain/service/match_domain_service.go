@@ -10,15 +10,22 @@ import (
 // maxSquadSize is far above the size of a real squad: it only bounds the query.
 const maxSquadSize = 500
 
+// matchPublisher sends the changes of a match to the people who follow it.
+type matchPublisher interface {
+	Publish(ctx context.Context, matchID uint64) *domain.LiveMatch
+}
+
 type MatchDomainService struct {
 	matchRepository       domain.MatchRepository
 	squadMemberRepository domain.SquadMemberRepository
+	publisher             matchPublisher
 }
 
-func NewMatchDomainService(matchRepository domain.MatchRepository, squadMemberRepository domain.SquadMemberRepository) *MatchDomainService {
+func NewMatchDomainService(matchRepository domain.MatchRepository, squadMemberRepository domain.SquadMemberRepository, publisher matchPublisher) *MatchDomainService {
 	return &MatchDomainService{
 		matchRepository:       matchRepository,
 		squadMemberRepository: squadMemberRepository,
+		publisher:             publisher,
 	}
 }
 
@@ -77,6 +84,7 @@ func (s *MatchDomainService) UpdateMatch(ctx context.Context, id uint64, match *
 	if err := s.matchRepository.UpdateMatch(ctx, id, match); err != nil {
 		return nil, err
 	}
+	s.publisher.Publish(ctx, id)
 
 	// Return the updated match
 	return s.matchRepository.GetMatchByID(ctx, id)

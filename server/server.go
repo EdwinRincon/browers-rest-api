@@ -22,6 +22,7 @@ import (
 	docs "github.com/EdwinRincon/browersfc-api/docs"
 	"github.com/EdwinRincon/browersfc-api/domain"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/live"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/passkey"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/push"
@@ -34,6 +35,7 @@ type Server struct {
 	Port      string
 	JWTSecret []byte
 	Web       config.Web
+	liveFeed  *live.Hub
 }
 
 // clubName is the name that devices show next to the passkeys.
@@ -56,6 +58,8 @@ type Repositories struct {
 	Invitation      domain.InvitationRepository
 	AuthChallenge   domain.AuthChallengeRepository
 	PasskeyVerifier domain.PasskeyVerifier
+	LiveMatch       domain.LiveMatchRepository
+	LiveFeed        domain.LiveFeed
 	Subscription    domain.PushSubscriptionRepository
 	PushSender      domain.PushSender // nil without notifications
 }
@@ -74,6 +78,7 @@ type Services struct {
 	MatchDomain          *domainservice.MatchDomainService
 	StatisticsDomain     *domainservice.StatisticsDomainService
 	ArticleDomain        *domainservice.ArticleDomainService
+	LiveMatchDomain      *domainservice.LiveMatchDomainService
 	NotificationDomain   *domainservice.NotificationDomainService
 }
 
@@ -90,6 +95,7 @@ type Handlers struct {
 	Match        *handler.MatchHandler
 	Statistics   *handler.StatisticsHandler
 	Article      *handler.ArticleHandler
+	LiveMatch    *handler.LiveMatchHandler
 	Notification *handler.NotificationHandler
 }
 
@@ -145,6 +151,7 @@ func NewServer() *Server {
 		Port:      port,
 		JWTSecret: jwtSecret,
 		Web:       web,
+		liveFeed:  live.NewHub(),
 	}
 }
 
@@ -160,6 +167,7 @@ func (s *Server) SetupRouter() {
 		os.Exit(1)
 	}
 	repositories := initializeRepositories(db, s.JWTSecret, verifier)
+	repositories.LiveFeed = s.liveFeed
 	repositories.PushSender = newPushSender(s.Web)
 	services := initializeServices(repositories)
 	handlers := initializeHandlers(services, s.Web)
@@ -177,6 +185,7 @@ func (s *Server) Start() {
 
 	// Configurar el servidor HTTP con tiempos de espera para seguridad
 	server := createHTTPServer(s.Port, s.Router)
+	server.RegisterOnShutdown(s.liveFeed.Close)
 
 	// Iniciar el servidor en una goroutine
 	go startServer(server)
@@ -207,6 +216,7 @@ func initializeRepositories(db *gorm.DB, jwtSecret []byte, verifier domain.Passk
 		Invitation:      persistence.NewInvitationRepository(db),
 		AuthChallenge:   persistence.NewAuthChallengeRepository(db),
 		PasskeyVerifier: verifier,
+		LiveMatch:       persistence.NewLiveMatchRepository(db),
 		Subscription:    persistence.NewPushSubscriptionRepository(db),
 	}
 }
@@ -221,7 +231,8 @@ func initializeServices(repos *Repositories) *Services {
 	playerDomainService := domainservice.NewPlayerDomainService(repos.Player)
 	squadMemberDomainService := domainservice.NewSquadMemberDomainService(repos.SquadMember)
 	notificationDomainService := domainservice.NewNotificationDomainService(repos.Subscription, repos.PushSender)
-	matchDomainService := domainservice.NewMatchDomainService(repos.Match, repos.SquadMember)
+	liveMatchDomainService := domainservice.NewLiveMatchDomainService(repos.Match, repos.LiveMatch, repos.LiveFeed, notificationDomainService)
+	matchDomainService := domainservice.NewMatchDomainService(repos.Match, repos.SquadMember, liveMatchDomainService)
 	articleDomainService := domainservice.NewArticleDomainService(repos.Article, repos.Season)
 	authenticationDomainService := domainservice.NewAuthenticationDomainService(repos.Authentication, repos.User)
 
@@ -238,6 +249,7 @@ func initializeServices(repos *Repositories) *Services {
 		MatchDomain:          matchDomainService,
 		StatisticsDomain:     domainservice.NewStatisticsDomainService(repos.Statistics, repos.Season),
 		ArticleDomain:        articleDomainService,
+		LiveMatchDomain:      liveMatchDomainService,
 		NotificationDomain:   notificationDomainService,
 	}
 }
@@ -255,6 +267,7 @@ func initializeHandlers(services *Services, web config.Web) *Handlers {
 		Season:       handler.NewSeasonHandler(services.SeasonDomain),
 		Article:      handler.NewArticleHandler(services.ArticleDomain),
 		Match:        handler.NewMatchHandler(services.MatchDomain),
+		LiveMatch:    handler.NewLiveMatchHandler(services.LiveMatchDomain),
 		Notification: handler.NewNotificationHandler(services.NotificationDomain),
 		Statistics:   handler.NewStatisticsHandler(services.StatisticsDomain),
 	}
@@ -276,6 +289,7 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	router.InitializeSeasonRoutes(r, handlers.Season, authService)
 	router.InitializeArticleRoutes(r, handlers.Article, authService)
 	router.InitializeMatchRoutes(r, handlers.Match, authService)
+	router.InitializeLiveMatchRoutes(r, handlers.LiveMatch, authService)
 	router.InitializeNotificationRoutes(r, handlers.Notification)
 	router.InitializeStatisticsRoutes(r, handlers.Statistics)
 }

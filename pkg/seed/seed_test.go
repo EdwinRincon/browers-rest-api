@@ -109,7 +109,7 @@ func TestSeedIsConsistentAllYearRound(t *testing.T) {
 	} {
 		t.Run(now.Format(time.DateOnly), func(t *testing.T) {
 			if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-				squad_members, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
+				squad_members, match_players, goals, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 				t.Fatalf("truncate: %v", err)
 			}
 			if err := seedAt(db, now); err != nil {
