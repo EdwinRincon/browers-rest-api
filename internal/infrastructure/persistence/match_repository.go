@@ -24,8 +24,13 @@ func NewMatchRepository(db *gorm.DB) domain.MatchRepository {
 }
 
 func (mr *MatchRepositoryImpl) CreateMatch(ctx context.Context, match *domain.Match) error {
-	model := mr.mapper.DomainToModel(match)
-	return mr.db.WithContext(ctx).Create(model).Error
+	modelMatch := mr.mapper.DomainToModel(match)
+	if err := mr.db.WithContext(ctx).Create(modelMatch).Error; err != nil {
+		return fmt.Errorf("failed to create match: %w", err)
+	}
+
+	*match = *mr.mapper.ModelToDomain(modelMatch)
+	return nil
 }
 
 // GetMatchByID retrieves a match by its ID with basic preloads

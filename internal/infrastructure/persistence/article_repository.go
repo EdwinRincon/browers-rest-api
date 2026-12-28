@@ -134,7 +134,12 @@ func (ar *ArticleRepositoryImpl) GetArticlesBySeasonID(ctx context.Context, seas
 
 func (ar *ArticleRepositoryImpl) CreateArticle(ctx context.Context, article *domain.Article) error {
 	modelArticle := ar.mapper.DomainToModel(article)
-	return ar.db.WithContext(ctx).Create(modelArticle).Error
+	if err := ar.db.WithContext(ctx).Create(modelArticle).Error; err != nil {
+		return fmt.Errorf("failed to create article: %w", err)
+	}
+
+	*article = *ar.mapper.ModelToDomain(modelArticle)
+	return nil
 }
 
 func (ar *ArticleRepositoryImpl) UpdateArticle(ctx context.Context, id uint64, article *domain.Article) error {

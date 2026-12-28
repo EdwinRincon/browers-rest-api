@@ -25,7 +25,12 @@ func NewLineupRepository(db *gorm.DB) domain.LineupRepository {
 
 func (r *LineupRepositoryImpl) CreateLineup(ctx context.Context, lineup *domain.Lineup) error {
 	lineupModel := r.mapper.DomainToModel(lineup)
-	return r.db.WithContext(ctx).Create(lineupModel).Error
+	if err := r.db.WithContext(ctx).Create(lineupModel).Error; err != nil {
+		return fmt.Errorf("failed to create lineup: %w", err)
+	}
+
+	*lineup = *r.mapper.ModelToDomain(lineupModel)
+	return nil
 }
 
 func (r *LineupRepositoryImpl) GetLineupByID(ctx context.Context, id uint64) (*domain.Lineup, error) {

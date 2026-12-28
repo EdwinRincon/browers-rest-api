@@ -101,7 +101,12 @@ func (ur *UserRepositoryImpl) GetPaginatedUsers(ctx context.Context, sort string
 
 func (ur *UserRepositoryImpl) CreateUser(ctx context.Context, user *domain.User) error {
 	userModel := ur.mapper.DomainToModel(user)
-	return ur.db.WithContext(ctx).Create(userModel).Error
+	if err := ur.db.WithContext(ctx).Create(userModel).Error; err != nil {
+		return fmt.Errorf("failed to create user: %w", err)
+	}
+
+	*user = *ur.mapper.ModelToDomain(userModel)
+	return nil
 }
 
 func (ur *UserRepositoryImpl) UpdateUser(ctx context.Context, id string, user *domain.User) error {

@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/EdwinRincon/browersfc-api/adapter/persistence"
-	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/domain"
+	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"gorm.io/gorm"
 )
 
@@ -25,7 +25,12 @@ func NewTeamStatsRepository(db *gorm.DB) *TeamStatsRepositoryImpl {
 
 func (tsr *TeamStatsRepositoryImpl) CreateTeamStats(ctx context.Context, teamStats *domain.TeamStats) error {
 	modelTeamStats := tsr.mapper.DomainToModel(teamStats)
-	return tsr.db.WithContext(ctx).Create(modelTeamStats).Error
+	if err := tsr.db.WithContext(ctx).Create(modelTeamStats).Error; err != nil {
+		return fmt.Errorf("failed to create team stats: %w", err)
+	}
+
+	*teamStats = *tsr.mapper.ModelToDomain(modelTeamStats)
+	return nil
 }
 
 func (tsr *TeamStatsRepositoryImpl) GetTeamStatsByID(ctx context.Context, id uint64) (*domain.TeamStats, error) {

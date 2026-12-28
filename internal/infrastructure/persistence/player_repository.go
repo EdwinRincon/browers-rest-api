@@ -118,7 +118,12 @@ func (pr *PlayerRepositoryImpl) GetPaginatedPlayers(ctx context.Context, sort st
 
 func (pr *PlayerRepositoryImpl) CreatePlayer(ctx context.Context, player *domain.Player) error {
 	modelPlayer := pr.mapper.DomainToModel(player)
-	return pr.db.WithContext(ctx).Create(modelPlayer).Error
+	if err := pr.db.WithContext(ctx).Create(modelPlayer).Error; err != nil {
+		return fmt.Errorf("failed to create player: %w", err)
+	}
+
+	*player = *pr.mapper.ModelToDomain(modelPlayer)
+	return nil
 }
 
 func (pr *PlayerRepositoryImpl) UpdatePlayer(ctx context.Context, id uint64, player *domain.Player) error {
