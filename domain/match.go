@@ -34,3 +34,13 @@ func (m *Match) IsValid() bool {
 func (m *Match) HasTeam(teamID uint64) bool {
 	return teamID == m.HomeTeamID || teamID == m.AwayTeamID
 }
+
+// ClubID returns the ID of the club when it plays the match, or zero. It needs the teams loaded.
+func (m *Match) ClubID() uint64 {
+	for _, team := range []*Team{m.HomeTeam, m.AwayTeam} {
+		if team != nil && team.IsClub {
+			return team.ID
+		}
+	}
+	return 0
+}

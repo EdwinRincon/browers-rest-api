@@ -150,7 +150,7 @@ func (h *MatchHandler) GetPaginatedMatches(c *gin.Context) {
 
 // GetMatchPlayers godoc
 // @Summary Get the players of a match
-// @Description Retrieve the lineups of a match, with what each player did in it.
+// @Description Retrieve the lineup of the club in a match, with what each player did in it.
 // @Tags matches
 // @Produce json
 // @Param id path int true "Match ID"
@@ -176,7 +176,7 @@ func (h *MatchHandler) GetMatchPlayers(c *gin.Context) {
 
 // SaveMatchPlayers godoc
 // @Summary Save the players of a match
-// @Description Replace the lineups of a match, what each player did in it and the MVP. The players must be in the squads of the teams in the season of the match.
+// @Description Replace the lineup of the club in a match, what each player did in it and the MVP. The club must play the match, and the players must be in the squad of its season.
 // @Tags matches
 // @Accept json
 // @Produce json
@@ -185,7 +185,7 @@ func (h *MatchHandler) GetMatchPlayers(c *gin.Context) {
 // @Success 200 {object} helper.AppSuccess{data=[]dto.MatchPlayerResponse}
 // @Failure 400 {object} helper.AppError "Invalid input"
 // @Failure 404 {object} helper.AppError "Match not found"
-// @Failure 409 {object} helper.AppError "Too many starters, a player outside the squad or an MVP outside the match"
+// @Failure 409 {object} helper.AppError "The club does not play, too many starters, a player outside the squad or an MVP outside the match"
 // @Router /admin/matches/{id}/players [put]
 // @Security BearerAuth
 func (h *MatchHandler) SaveMatchPlayers(c *gin.Context) {

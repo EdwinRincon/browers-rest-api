@@ -11,14 +11,14 @@ import (
 const maxSquadSize = 500
 
 type MatchDomainService struct {
-	matchRepository      domain.MatchRepository
-	playerTeamRepository domain.PlayerTeamRepository
+	matchRepository       domain.MatchRepository
+	squadMemberRepository domain.SquadMemberRepository
 }
 
-func NewMatchDomainService(matchRepository domain.MatchRepository, playerTeamRepository domain.PlayerTeamRepository) *MatchDomainService {
+func NewMatchDomainService(matchRepository domain.MatchRepository, squadMemberRepository domain.SquadMemberRepository) *MatchDomainService {
 	return &MatchDomainService{
-		matchRepository:      matchRepository,
-		playerTeamRepository: playerTeamRepository,
+		matchRepository:       matchRepository,
+		squadMemberRepository: squadMemberRepository,
 	}
 }
 
@@ -67,8 +67,9 @@ func (s *MatchDomainService) UpdateMatch(ctx context.Context, id uint64, match *
 		return nil, domain.ErrInvalidData
 	}
 
-	// The players of a match belong to the squads of its teams in its season
-	if match.SeasonID != existingMatch.SeasonID || match.HomeTeamID != existingMatch.HomeTeamID || match.AwayTeamID != existingMatch.AwayTeamID {
+	// The players of a match belong to the squad of the club in its season
+	clubID := existingMatch.ClubID()
+	if clubID != 0 && (match.SeasonID != existingMatch.SeasonID || !match.HasTeam(clubID)) {
 		players, err := s.matchRepository.GetMatchPlayers(ctx, id)
 		if err != nil {
 			return nil, err
@@ -100,7 +101,7 @@ func (s *MatchDomainService) DeleteMatch(ctx context.Context, id uint64) error {
 	return s.matchRepository.DeleteMatch(ctx, id)
 }
 
-// GetMatchPlayers retrieves the lineups of a match, with what each player did
+// GetMatchPlayers retrieves the lineup of the club in a match, with what each player did
 func (s *MatchDomainService) GetMatchPlayers(ctx context.Context, matchID uint64) ([]domain.MatchPlayer, error) {
 	if _, err := s.GetMatchByID(ctx, matchID); err != nil {
 		return nil, err
@@ -114,7 +115,10 @@ func (s *MatchDomainService) SaveMatchPlayers(ctx context.Context, matchID uint6
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkMatchPlayers(ctx, match, players); err != nil {
+	if match.ClubID() == 0 {
+		return nil, domain.ErrNotClubMatch
+	}
+	if err := s.checkMatchPlayers(ctx, match.SeasonID, players); err != nil {
 		return nil, err
 	}
 	if mvpPlayerID != nil && !slices.ContainsFunc(players, func(p domain.MatchPlayer) bool { return p.PlayerID == *mvpPlayerID }) {
@@ -127,39 +131,35 @@ func (s *MatchDomainService) SaveMatchPlayers(ctx context.Context, matchID uint6
 	return s.matchRepository.GetMatchPlayers(ctx, matchID)
 }
 
-// checkMatchPlayers checks that each player appears once and is in the squad of a team of
-// the match, and that no team has too many starters.
-func (s *MatchDomainService) checkMatchPlayers(ctx context.Context, match *domain.Match, players []domain.MatchPlayer) error {
+// checkMatchPlayers checks that each player appears once and is in the squad of the season,
+// and that there are not too many starters.
+func (s *MatchDomainService) checkMatchPlayers(ctx context.Context, seasonID uint64, players []domain.MatchPlayer) error {
 	seen := make(map[uint64]bool, len(players))
-	starters := make(map[uint64]int, 2)
+	starters := 0
 	for i := range players {
 		player := &players[i]
-		if !player.IsValid() || !match.HasTeam(player.TeamID) || seen[player.PlayerID] {
+		if !player.IsValid() || seen[player.PlayerID] {
 			return domain.ErrInvalidData
 		}
 		seen[player.PlayerID] = true
 		if player.Starting {
-			starters[player.TeamID]++
-			if starters[player.TeamID] > domain.MaxStarters {
-				return domain.ErrTooManyStarters
-			}
+			starters++
 		}
+	}
+	if starters > domain.MaxStarters {
+		return domain.ErrTooManyStarters
 	}
 
-	type place struct{ team, player uint64 }
-	squads := make(map[place]bool)
-	for _, teamID := range []uint64{match.HomeTeamID, match.AwayTeamID} {
-		filter := domain.PlayerTeamFilter{SeasonID: &match.SeasonID, TeamID: &teamID}
-		squad, _, err := s.playerTeamRepository.GetPaginatedPlayerTeams(ctx, filter, "id", "asc", 0, maxSquadSize)
-		if err != nil {
-			return err
-		}
-		for _, member := range squad {
-			squads[place{teamID, member.PlayerID}] = true
-		}
+	members, _, err := s.squadMemberRepository.GetPaginatedSquadMembers(ctx, &seasonID, "id", "asc", 0, maxSquadSize)
+	if err != nil {
+		return err
+	}
+	squad := make(map[uint64]bool, len(members))
+	for _, member := range members {
+		squad[member.PlayerID] = true
 	}
 	for _, player := range players {
-		if !squads[place{player.TeamID, player.PlayerID}] {
+		if !squad[player.PlayerID] {
 			return domain.ErrPlayerNotInSquad
 		}
 	}

@@ -83,6 +83,7 @@ const (
 	ReasonMatchHasPlayers     = "match_has_players"
 	ReasonTooManyStarters     = "too_many_starters"
 	ReasonPlayerNotInSquad    = "player_not_in_squad"
+	ReasonNotClubMatch        = "not_club_match"
 	ReasonMVPNotInMatch       = "mvp_not_in_match"
 )
 

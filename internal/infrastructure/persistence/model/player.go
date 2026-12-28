@@ -2,8 +2,8 @@ package model
 
 import "time"
 
-// Player holds what belongs to the person. The team and the squad number of each season
-// are in PlayerTeam, and the totals are calculated from MatchPlayer.
+// Player holds what belongs to the person. The squad number of each season is in SquadMember,
+// and the totals are calculated from MatchPlayer.
 type Player struct {
 	ID               uint64     `gorm:"primaryKey"`
 	NickName         string     `gorm:"type:varchar(20);not null;uniqueIndex"`

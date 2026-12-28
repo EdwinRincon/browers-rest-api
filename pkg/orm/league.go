@@ -13,7 +13,7 @@ var errOldLeagueData = errors.New("the database has league data in the previous 
 	"run the API with -reset-league-data to delete it (accounts and passkeys stay)")
 
 // oldLeagueTables holds the tables that changed, before the ones they depend on.
-const oldLeagueTables = "lineups, player_stats, team_stats, player_teams, matches, articles, players, teams, seasons"
+const oldLeagueTables = "lineups, player_stats, team_stats, match_players, player_teams, matches, articles, players, teams, seasons"
 
 // ResetLeagueData permanently deletes the league data of the configured database and
 // creates the tables again. It refuses to run outside development.
@@ -30,17 +30,17 @@ func ResetLeagueData() error {
 
 func resetLeagueData(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec("DROP TABLE IF EXISTS match_players, " + oldLeagueTables).Error; err != nil {
+		if err := tx.Exec("DROP TABLE IF EXISTS squad_members, " + oldLeagueTables).Error; err != nil {
 			return fmt.Errorf("drop league tables: %w", err)
 		}
 		return Migrate(tx)
 	})
 }
 
-// upgradeOldSchema prepares a database of the previous version, which kept the lineups, the
-// statistics and the standings in tables of their own. AutoMigrate cannot do this alone.
+// upgradeOldSchema prepares a database of an earlier version, which had player_teams in place of
+// squad_members. AutoMigrate cannot do this alone.
 func upgradeOldSchema(db *gorm.DB) error {
-	if db.Migrator().HasTable("team_stats") {
+	if db.Migrator().HasTable("player_teams") {
 		var hasData bool
 		err := db.Raw(`SELECT EXISTS (SELECT 1 FROM seasons) OR EXISTS (SELECT 1 FROM teams)
 			OR EXISTS (SELECT 1 FROM players)`).Scan(&hasData).Error

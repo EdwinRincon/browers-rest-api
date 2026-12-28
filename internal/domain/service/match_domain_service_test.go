@@ -8,7 +8,7 @@ import (
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
-// matchStore holds match 1, between the teams 1 and 2.
+// matchStore holds match 1, between the club (team 1) and team 2, and match 3, between two rivals.
 type matchStore struct {
 	domain.MatchRepository
 	players []domain.MatchPlayer
@@ -16,10 +16,11 @@ type matchStore struct {
 }
 
 func (s *matchStore) GetMatchByID(_ context.Context, id uint64) (*domain.Match, error) {
-	if id != 1 {
+	if id != 1 && id != 3 {
 		return nil, nil
 	}
-	return &domain.Match{ID: 1, Status: "completed", Location: "Home Ground", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1}, nil
+	return &domain.Match{ID: id, Status: "completed", HomeTeamID: 1, AwayTeamID: 2, SeasonID: 1,
+		HomeTeam: &domain.Team{ID: 1, IsClub: id == 1}, AwayTeam: &domain.Team{ID: 2}}, nil
 }
 
 func (s *matchStore) GetMatchPlayers(context.Context, uint64) ([]domain.MatchPlayer, error) {
@@ -37,28 +38,28 @@ func (s *matchStore) UpdateMatch(context.Context, uint64, *domain.Match) error {
 	return nil
 }
 
-// squadStore gives each team 12 players: 101 to 112 in team 1, 201 to 212 in team 2.
-type squadStore struct{ domain.PlayerTeamRepository }
+// squadStore gives the club 12 players in season 1: 1 to 12.
+type squadStore struct{ domain.SquadMemberRepository }
 
-func (squadStore) GetPaginatedPlayerTeams(_ context.Context, filter domain.PlayerTeamFilter, _, _ string, _, _ int) ([]domain.PlayerTeam, int64, error) {
-	var squad []domain.PlayerTeam
+func (squadStore) GetPaginatedSquadMembers(_ context.Context, seasonID *uint64, _, _ string, _, _ int) ([]domain.SquadMember, int64, error) {
+	var squad []domain.SquadMember
 	for i := range uint64(12) {
-		squad = append(squad, domain.PlayerTeam{PlayerID: *filter.TeamID*100 + i + 1, TeamID: *filter.TeamID})
+		squad = append(squad, domain.SquadMember{PlayerID: i + 1, SeasonID: *seasonID})
 	}
 	return squad, 12, nil
 }
 
-func starters(team uint64, count int) []domain.MatchPlayer {
+func starters(count int) []domain.MatchPlayer {
 	var players []domain.MatchPlayer
 	for i := range count {
-		players = append(players, domain.MatchPlayer{PlayerID: team*100 + uint64(i) + 1, TeamID: team, Position: "del", Starting: true})
+		players = append(players, domain.MatchPlayer{PlayerID: uint64(i) + 1, Position: "del", Starting: true})
 	}
 	return players
 }
 
 func TestSaveMatchPlayersRules(t *testing.T) {
-	substitute := domain.MatchPlayer{PlayerID: 112, TeamID: 1, Position: "por"}
-	mvp, outsider := uint64(101), uint64(112)
+	substitute := domain.MatchPlayer{PlayerID: 12, Position: "por"}
+	mvp, outsider := uint64(1), uint64(12)
 	tests := []struct {
 		name    string
 		match   uint64
@@ -66,15 +67,15 @@ func TestSaveMatchPlayersRules(t *testing.T) {
 		mvp     *uint64
 		want    error
 	}{
-		{"both teams", 1, append(append(starters(1, 7), starters(2, 7)...), substitute), &mvp, nil},
+		{"starters and a substitute", 1, append(starters(7), substitute), &mvp, nil},
 		{"nobody", 1, nil, nil, nil},
 		{"missing match", 2, nil, nil, domain.ErrRecordNotFound},
-		{"eight starters", 1, starters(1, 8), nil, domain.ErrTooManyStarters},
-		{"player twice", 1, append(starters(1, 1), starters(1, 1)...), nil, domain.ErrInvalidData},
-		{"team of another match", 1, starters(3, 1), nil, domain.ErrInvalidData},
-		{"player of the other team", 1, []domain.MatchPlayer{{PlayerID: 201, TeamID: 1, Position: "del"}}, nil, domain.ErrPlayerNotInSquad},
-		{"unknown position", 1, []domain.MatchPlayer{{PlayerID: 101, TeamID: 1, Position: "goalie"}}, nil, domain.ErrInvalidData},
-		{"MVP outside the match", 1, starters(1, 1), &outsider, domain.ErrMVPNotInMatch},
+		{"match between rivals", 3, starters(7), nil, domain.ErrNotClubMatch},
+		{"eight starters", 1, starters(8), nil, domain.ErrTooManyStarters},
+		{"player twice", 1, append(starters(1), starters(1)...), nil, domain.ErrInvalidData},
+		{"player outside the squad", 1, []domain.MatchPlayer{{PlayerID: 13, Position: "del"}}, nil, domain.ErrPlayerNotInSquad},
+		{"unknown position", 1, []domain.MatchPlayer{{PlayerID: 1, Position: "goalie"}}, nil, domain.ErrInvalidData},
+		{"MVP outside the match", 1, starters(1), &outsider, domain.ErrMVPNotInMatch},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -90,22 +91,28 @@ func TestSaveMatchPlayersRules(t *testing.T) {
 	}
 }
 
-func TestMatchWithPlayersKeepsItsTeams(t *testing.T) {
-	store := &matchStore{players: starters(1, 1)}
-	service := NewMatchDomainService(store, squadStore{})
-	ctx := context.Background()
-
-	match, _ := store.GetMatchByID(ctx, 1)
-	match.HomeGoals = 3
-	if _, err := service.UpdateMatch(ctx, 1, match); err != nil {
-		t.Errorf("change the score: %v", err)
-	}
-	match.AwayTeamID = 3
-	if _, err := service.UpdateMatch(ctx, 1, match); !errors.Is(err, domain.ErrMatchHasPlayers) {
-		t.Errorf("change a team: error = %v, want ErrMatchHasPlayers", err)
-	}
-	store.players = nil
-	if _, err := service.UpdateMatch(ctx, 1, match); err != nil {
-		t.Errorf("change a team without players: %v", err)
+func TestMatchWithPlayersKeepsTheClubAndTheSeason(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(*domain.Match)
+		want   error
+	}{
+		"score":         {func(m *domain.Match) { m.HomeGoals = 3 }, nil},
+		"rival":         {func(m *domain.Match) { m.AwayTeamID = 3 }, nil},
+		"home and away": {func(m *domain.Match) { m.HomeTeamID, m.AwayTeamID = 2, 1 }, nil},
+		"no club":       {func(m *domain.Match) { m.HomeTeamID = 3 }, domain.ErrMatchHasPlayers},
+		"season":        {func(m *domain.Match) { m.SeasonID = 2 }, domain.ErrMatchHasPlayers},
+	} {
+		for _, players := range [][]domain.MatchPlayer{starters(1), nil} {
+			store := &matchStore{players: players}
+			match, _ := store.GetMatchByID(context.Background(), 1)
+			tt.change(match)
+			want := tt.want
+			if len(players) == 0 {
+				want = nil
+			}
+			if _, err := NewMatchDomainService(store, squadStore{}).UpdateMatch(context.Background(), 1, match); !errors.Is(err, want) {
+				t.Errorf("change the %s with %d players: error = %v, want %v", name, len(players), err, want)
+			}
+		}
 	}
 }

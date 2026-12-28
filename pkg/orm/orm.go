@@ -88,7 +88,7 @@ func Migrate(db *gorm.DB) error {
 		// Each table goes after the ones that its foreign keys reference
 		err := tx.AutoMigrate(
 			&model.Role{}, &model.User{}, &model.Passkey{}, &model.Invitation{}, &model.AuthChallenge{},
-			&model.Season{}, &model.Team{}, &model.Player{}, &model.PlayerTeam{},
+			&model.Season{}, &model.Team{}, &model.Player{}, &model.SquadMember{},
 			&model.Match{}, &model.MatchPlayer{}, &model.Article{},
 		)
 		if err != nil {

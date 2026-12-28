@@ -24,11 +24,12 @@ BrowersFC REST API is a backend service for managing football league operations,
 
 - **User management** - Authentication, authorization, and user profiles.
 - **Team management** - Create, update, and manage teams.
-- **Player management** - Manage players and the squad of each team and season.
+- **Player management** - Manage the players of the club and its squad in each season.
 - **Match management** - Schedule, update, and track matches.
 - **Season management** - Organize leagues by season.
-- **Lineups** - Record the lineup of each match and what every player did in it.
-- **Standings and statistics** - Calculated from the matches, never entered by hand.
+- **Lineups** - Record the lineup of the club in its matches and what every player did.
+- **Standings and statistics** - Calculated from the matches, never entered by hand. The standings need the results of the whole league.
+- **Rivals** - Only a name and the results of their matches. They have no players.
 - **Article management** - Publish club news and articles.
 
 ## Architecture
@@ -333,12 +334,12 @@ POST   /api/admin/users/:id/invitation  (recent login)
 - `/api/players/:id` - Public profile of a player, without date of birth or injuries
 - `/api/admin/players` - Player management, with all their data
 - `/api/matches` - Match management, with filters by season, team and status
-- `/api/matches/:id/players` - Lineups of a match and what each player did
+- `/api/matches/:id/players` - Lineup of the club in a match and what each player did
 - `/api/seasons` - Season management
 - `/api/seasons/:id/standings` - League table of a season
 - `/api/seasons/:id/player-stats` - Player totals of a season
 - `/api/articles` - News and articles
-- `/api/player-teams` - Squads: the players and squad numbers of each team and season
+- `/api/squad-members` - Players and squad numbers of the club in each season
 - `/api/admin/roles` - Roles (read-only)
 
 ## Database
@@ -571,8 +572,8 @@ go run ./cmd/browersfc -seed
 This command populates the database with sample:
 
 - Users and roles (fake `@example.com` accounts, which need an invitation to log in)
-- Five teams with full squads, and their players
-- Three seasons of matches, with lineups and player data that agree with the results
+- The club with its squad, and four rivals with only a name
+- Three seasons of matches, with lineups and player data of the club that agree with the results
 - Articles
 
 It needs `GIN_MODE=debug` and a database without league data, and it either creates everything or nothing. With league data already present, it changes nothing. Existing roles and users are kept. To start over, delete the league data and seed again. Accounts and passkeys are kept:

@@ -34,38 +34,30 @@ const (
 // The fixture is a double round robin: every pair of teams meets home and away.
 // With five teams, one of them rests in each round.
 const (
-	roundsPerLeg     = 5
-	roundsPerSeason  = 2 * roundsPerLeg
-	liveRound        = 5 // Round being played now in the current season
-	completedMinutes = 90
+	roundsPerLeg    = 5
+	roundsPerSeason = 2 * roundsPerLeg
+	liveRound       = 6 // Round being played now in the current season. The club plays in it
 )
 
 // ErrAlreadySeeded is returned when the database already holds league data.
 var ErrAlreadySeeded = errors.New("the database already has league data; empty it before seeding")
 
-// squadPositions holds the position of each squad slot: the starters of a 2-3-1, then the substitutes.
+// squadPositions holds the position of each player of the club: the starters of a 2-3-1, the
+// substitutes who play, and the substitute goalkeeper.
 var squadPositions = []string{
 	"por", "ceni", "cend", "lati", "med", "latd", "del",
-	"por", "cenm", "med", "lati", "latd", "del", "del",
+	"cenm", "med", "lati", "latd", "del", "del",
+	"por",
 }
 
-const (
-	starters     = domain.MaxStarters
-	transferSlot = 13 // The player in this slot changes team every season
-)
+// lineupSize leaves out the substitute goalkeeper, who does not play.
+const lineupSize = 13
 
-// substitutions maps the slot of each substitute who plays to the starter who leaves.
-// The substitute goalkeeper stays on the bench.
-var substitutions = map[int]int{9: 4, 13: 6}
-
-// Slots that score and assist. Repeated slots are more likely.
+// Places in the squad that score and assist. Repeated ones are more likely.
 var (
-	scorerSlots = []int{6, 6, 6, 3, 3, 5, 5, 4, 4, 13, 9, 1}
-	assistSlots = []int{4, 4, 4, 3, 3, 5, 5, 1, 2, 9}
+	scorers    = []int{6, 6, 6, 3, 3, 5, 5, 4, 4, 11, 12, 8, 1}
+	assistants = []int{4, 4, 4, 3, 3, 5, 5, 1, 2, 8, 9}
 )
-
-// squads holds the index of the player in [season][team][slot].
-type squads [][][]int
 
 // SeedDatabase populates the database with fake data. It refuses to run outside
 // development, so that fake accounts never reach the production database.
@@ -119,7 +111,6 @@ type seeder struct {
 	teams   []model.Team
 	seasons []model.Season
 	players []model.Player
-	squads  squads
 	matches []model.Match
 }
 
@@ -134,7 +125,7 @@ func (s *seeder) run() error {
 		{"seasons", s.seedSeasons},
 		{"users", s.seedUsers},
 		{"players", s.seedPlayers},
-		{"squads", s.seedSquads},
+		{"squad", s.seedSquad},
 		{"matches", s.seedMatches},
 		{"match players", s.seedMatchPlayers},
 		{"articles", s.seedArticles},
@@ -180,15 +171,13 @@ func (s *seeder) seedRoles() error {
 }
 
 func (s *seeder) seedTeams() error {
+	// A rival only needs a name
 	s.teams = []model.Team{
-		{FullName: "Browers FC", ShortName: "BRO", IsClub: true},
-		{FullName: "Atlético Ribera", ShortName: "RIB"},
-		{FullName: "Deportivo Norte", ShortName: "NOR"},
-		{FullName: "Unión Costera", ShortName: "COS"},
-		{FullName: "Real Montaña", ShortName: "MON"},
-	}
-	for i := range s.teams {
-		s.teams[i].Shield = imageURL("shields", strings.ToLower(s.teams[i].ShortName))
+		{FullName: "Browers FC", ShortName: "BRO", IsClub: true, Shield: imageURL("shields", "bro")},
+		{FullName: "Atlético Ribera"},
+		{FullName: "Deportivo Norte"},
+		{FullName: "Unión Costera"},
+		{FullName: "Real Montaña"},
 	}
 	return s.db.Create(&s.teams).Error
 }
@@ -235,60 +224,40 @@ func (s *seeder) seedUsers() error {
 	return s.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "username"}}, DoNothing: true}).Create(&users).Error
 }
 
-// seedPlayers creates a full squad per team.
+// seedPlayers creates the players of the club.
 func (s *seeder) seedPlayers() error {
 	feet := []string{"L", "R", "R"}
 
-	s.players = make([]model.Player, 0, len(s.teams)*len(squadPositions))
-	for range s.teams {
-		for _, position := range squadPositions {
-			birthDate := s.birthDate()
-			player := model.Player{
-				NickName:      truncate(s.fake.Username(), 20),
-				Height:        uint16(s.between(165, 200)),
-				Country:       s.fake.CountryAbr(),
-				Foot:          feet[s.fake.IntRange(0, len(feet)-1)],
-				BirthDate:     &birthDate,
-				Position:      position,
-				Injured:       s.chance(0.1),
-				CareerSummary: truncate(s.fake.Paragraph(1), 1000),
-			}
-			if s.chance(0.3) {
-				player.SecondaryCountry = s.fake.CountryAbr()
-			}
-			s.players = append(s.players, player)
+	s.players = make([]model.Player, len(squadPositions))
+	for i, position := range squadPositions {
+		birthDate := s.birthDate()
+		s.players[i] = model.Player{
+			NickName:      truncate(s.fake.Username(), 20),
+			Height:        uint16(s.between(165, 200)),
+			Country:       s.fake.CountryAbr(),
+			Foot:          feet[s.fake.IntRange(0, len(feet)-1)],
+			BirthDate:     &birthDate,
+			Position:      position,
+			Injured:       s.chance(0.1),
+			CareerSummary: truncate(s.fake.Paragraph(1), 1000),
+		}
+		if s.chance(0.3) {
+			s.players[i].SecondaryCountry = s.fake.CountryAbr()
 		}
 	}
 	return s.db.Create(&s.players).Error
 }
 
-// seedSquads assigns every player to one team per season.
-func (s *seeder) seedSquads() error {
-	var playerTeams []model.PlayerTeam
-
-	s.squads = make(squads, len(s.seasons))
-	for seasonIndex, season := range s.seasons {
-		s.squads[seasonIndex] = make([][]int, len(s.teams))
-		for teamIndex, team := range s.teams {
-			squad := make([]int, len(squadPositions))
-			for slot := range squad {
-				owner := teamIndex
-				if slot == transferSlot {
-					owner = (teamIndex + len(s.seasons) - 1 - seasonIndex) % len(s.teams)
-				}
-				squad[slot] = owner*len(squadPositions) + slot
-				number := uint8(slot + 1) // #nosec G115 -- at most len(squadPositions)
-				playerTeams = append(playerTeams, model.PlayerTeam{
-					PlayerID:    s.players[squad[slot]].ID,
-					TeamID:      team.ID,
-					SeasonID:    season.ID,
-					SquadNumber: &number,
-				})
-			}
-			s.squads[seasonIndex][teamIndex] = squad
+// seedSquad puts every player in the squad of each season.
+func (s *seeder) seedSquad() error {
+	var members []model.SquadMember
+	for _, season := range s.seasons {
+		for i, player := range s.players {
+			number := uint8(i + 1) // #nosec G115 -- at most len(squadPositions)
+			members = append(members, model.SquadMember{PlayerID: player.ID, SeasonID: season.ID, SquadNumber: &number})
 		}
 	}
-	return s.db.Create(&playerTeams).Error
+	return s.db.Create(&members).Error
 }
 
 // fixture returns the home and away team indexes of a match. Each round has two.
@@ -305,8 +274,6 @@ func fixture(round, game int) (home, away int) {
 }
 
 func (s *seeder) seedMatches() error {
-	locations := []string{"Browers Arena", "Estadio Ribera", "Campo Norte", "Estadio Costero", "La Montaña"}
-
 	for _, season := range s.seasons {
 		for round := range roundsPerSeason {
 			for game := range 2 {
@@ -314,10 +281,12 @@ func (s *seeder) seedMatches() error {
 				match := model.Match{
 					Status:     matchStatus(season, round, game),
 					Kickoff:    s.kickoff(season, round),
-					Location:   locations[home],
 					HomeTeamID: s.teams[home].ID,
 					AwayTeamID: s.teams[away].ID,
 					SeasonID:   season.ID,
+				}
+				if s.isClubMatch(&match) {
+					match.Location = "Campo Municipal"
 				}
 				if match.Status == statusCompleted {
 					match.HomeGoals = s.between(0, 4)
@@ -328,6 +297,11 @@ func (s *seeder) seedMatches() error {
 		}
 	}
 	return s.db.Create(&s.matches).Error
+}
+
+// isClubMatch reports whether the club, which is the first team, plays the match.
+func (s *seeder) isClubMatch(match *model.Match) bool {
+	return match.HomeTeamID == s.teams[0].ID || match.AwayTeamID == s.teams[0].ID
 }
 
 // matchStatus covers every status in the current season. Past seasons are complete.
@@ -377,28 +351,32 @@ func (s *seeder) kickoff(season model.Season, round int) time.Time {
 	return exact.Truncate(time.Second)
 }
 
-// seedMatchPlayers creates the lineups of the matches that started, and what each player
-// did in the completed ones. Player goals always add up to the score.
+// seedMatchPlayers creates the lineup of the club in its matches that started, and what each
+// player did in the completed ones. Player goals always add up to the score.
 func (s *seeder) seedMatchPlayers() error {
 	var players []model.MatchPlayer
 
 	for i := range s.matches {
 		match := &s.matches[i]
-		if match.Status != statusCompleted && match.Status != statusInProgress {
+		if !s.isClubMatch(match) || match.Status != statusCompleted && match.Status != statusInProgress {
 			continue
 		}
 
-		first := len(players)
-		players = append(players, s.lineup(match, match.HomeTeamID, match.HomeGoals)...)
-		players = append(players, s.lineup(match, match.AwayTeamID, match.AwayGoals)...)
+		lineup := s.lineup(match)
 		if match.Status == statusCompleted {
-			mvp := slices.MaxFunc(players[first:], func(a, b model.MatchPlayer) int {
+			goals := match.HomeGoals
+			if match.AwayTeamID == s.teams[0].ID {
+				goals = match.AwayGoals
+			}
+			s.play(lineup, goals)
+			mvp := slices.MaxFunc(lineup, func(a, b model.MatchPlayer) int {
 				return cmp.Compare(ratingOf(a), ratingOf(b))
 			})
 			if err := s.db.Model(match).Update("mvp_player_id", mvp.PlayerID).Error; err != nil {
 				return err
 			}
 		}
+		players = append(players, lineup...)
 	}
 	return s.db.Create(&players).Error
 }
@@ -410,70 +388,45 @@ func ratingOf(player model.MatchPlayer) uint8 {
 	return *player.Rating
 }
 
-// squad returns the player indexes of a team in a season.
-func (s *seeder) squad(seasonID, teamID uint64) []int {
-	season := slices.IndexFunc(s.seasons, func(v model.Season) bool { return v.ID == seasonID })
-	team := slices.IndexFunc(s.teams, func(v model.Team) bool { return v.ID == teamID })
-	return s.squads[season][team]
-}
-
-// lineup creates the players of one team in a match. While it is in play, they have no statistics.
-func (s *seeder) lineup(match *model.Match, teamID uint64, goals uint8) []model.MatchPlayer {
-	squad := s.squad(match.SeasonID, teamID)
-	players := make([]model.MatchPlayer, len(squad))
-	for slot, playerIndex := range squad {
-		players[slot] = model.MatchPlayer{
+// lineup creates the players of the club in a match, without statistics.
+func (s *seeder) lineup(match *model.Match) []model.MatchPlayer {
+	players := make([]model.MatchPlayer, lineupSize)
+	for i := range players {
+		players[i] = model.MatchPlayer{
 			MatchID:  match.ID,
-			PlayerID: s.players[playerIndex].ID,
-			TeamID:   teamID,
-			Position: squadPositions[slot],
-			Starting: slot < starters,
+			PlayerID: s.players[i].ID,
+			Position: squadPositions[i],
+			Starting: i < domain.MaxStarters,
 		}
-	}
-	if match.Status == statusCompleted {
-		s.play(match.ID, players, goals)
 	}
 	return players
 }
 
-// play fills in what the players of one team did in a completed match.
-func (s *seeder) play(matchID uint64, players []model.MatchPlayer, goals uint8) {
-	for slot := range players[:starters] {
-		players[slot].MinutesPlayed = completedMinutes
-	}
-	for in, out := range substitutions {
-		// Derived from the match, because the iteration order of a map is random
-		minute := uint8(55 + (matchID*7+uint64(in)*11)%30) // #nosec G115 -- at most 84
-		players[out].MinutesPlayed = minute
-		players[in].MinutesPlayed = completedMinutes - minute
-	}
+// play fills in what the players of the club did in a completed match.
+func (s *seeder) play(players []model.MatchPlayer, goals uint8) {
 	players[0].Saves = s.between(0, 6)
 
-	for slot := range players {
-		if s.chance(0.12) && players[slot].MinutesPlayed > 0 {
-			players[slot].YellowCards = 1
+	for i := range players {
+		if s.chance(0.12) {
+			players[i].YellowCards = 1
 		}
 	}
 	// A central defender is sent off now and then
 	if s.chance(0.05) {
 		players[2].RedCards, players[2].YellowCards = 1, 0
-		players[2].MinutesPlayed = s.between(30, 89)
 	}
 
 	for range goals {
-		scorer := scorerSlots[s.fake.IntRange(0, len(scorerSlots)-1)]
+		scorer := scorers[s.fake.IntRange(0, len(scorers)-1)]
 		players[scorer].Goals++
-		assistant := assistSlots[s.fake.IntRange(0, len(assistSlots)-1)]
+		assistant := assistants[s.fake.IntRange(0, len(assistants)-1)]
 		if assistant != scorer && s.chance(0.8) {
 			players[assistant].Assists++
 		}
 	}
 
-	for slot := range players {
-		player := &players[slot]
-		if player.MinutesPlayed == 0 {
-			continue
-		}
+	for i := range players {
+		player := &players[i]
 		rating := s.between(50, 70) + player.Goals*8 + player.Assists*5 + player.Saves*3
 		if player.RedCards > 0 {
 			rating -= 20
@@ -483,7 +436,7 @@ func (s *seeder) play(matchID uint64, players []model.MatchPlayer, goals uint8) 
 	}
 }
 
-// seedArticles writes a report on the last completed matches of each season.
+// seedArticles writes a report on the last completed matches of the club in each season.
 func (s *seeder) seedArticles() error {
 	names := make(map[uint64]string, len(s.teams))
 	for _, team := range s.teams {
@@ -494,7 +447,7 @@ func (s *seeder) seedArticles() error {
 	for _, season := range s.seasons {
 		var completed []model.Match
 		for _, match := range s.matches {
-			if match.SeasonID == season.ID && match.Status == statusCompleted {
+			if match.SeasonID == season.ID && match.Status == statusCompleted && s.isClubMatch(&match) {
 				completed = append(completed, match)
 			}
 		}

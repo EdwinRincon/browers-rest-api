@@ -8,18 +8,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func InitializePlayerTeamRoutes(r *gin.Engine, playerTeamHandler *handler.PlayerTeamHandler, authService *service.AuthenticationDomainService) {
+func InitializeSquadMemberRoutes(r *gin.Engine, squadMemberHandler *handler.SquadMemberHandler, authService *service.AuthenticationDomainService) {
 	api := r.Group(constants.APIBasePath)
 
 	// All authenticated routes
 	authenticatedRoutes := api.Group("")
 	authenticatedRoutes.Use(middleware.JwtAuthMiddleware(authService))
 	{
-		// player-team operations
-		playerTeams := authenticatedRoutes.Group("/player-teams")
+		// squad-member operations
+		squadMembers := authenticatedRoutes.Group("/squad-members")
 		{
-			playerTeams.GET("", playerTeamHandler.GetPaginatedPlayerTeams)
-			playerTeams.GET("/:id", playerTeamHandler.GetPlayerTeamByID)
+			squadMembers.GET("", squadMemberHandler.GetPaginatedSquadMembers)
+			squadMembers.GET("/:id", squadMemberHandler.GetSquadMemberByID)
 		}
 
 	}
@@ -28,11 +28,11 @@ func InitializePlayerTeamRoutes(r *gin.Engine, playerTeamHandler *handler.Player
 	adminRoutes := api.Group("/admin")
 	adminRoutes.Use(middleware.JwtAuthMiddleware(authService), middleware.RBACMiddleware(constants.RoleAdmin))
 	{
-		admin := adminRoutes.Group("/player-teams")
+		admin := adminRoutes.Group("/squad-members")
 		{
-			admin.POST("", playerTeamHandler.CreatePlayerTeam)
-			admin.PUT("/:id", playerTeamHandler.UpdatePlayerTeam)
-			admin.DELETE("/:id", playerTeamHandler.DeletePlayerTeam)
+			admin.POST("", squadMemberHandler.CreateSquadMember)
+			admin.PUT("/:id", squadMemberHandler.UpdateSquadMember)
+			admin.DELETE("/:id", squadMemberHandler.DeleteSquadMember)
 		}
 	}
 }

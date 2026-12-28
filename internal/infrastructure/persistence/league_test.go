@@ -37,12 +37,12 @@ func TestSaveMatchPlayersReplacesPlayersAndMVP(t *testing.T) {
 	repo := persistence.NewMatchRepository(db)
 	ctx := context.Background()
 	match := createMatch(t, db, "completed", 1, 2, 1, 0, ptr(uint64(1)),
-		domain.MatchPlayer{PlayerID: 1, TeamID: 1, Position: "del", Starting: true, Goals: 1, Rating: ptr(uint8(80))},
-		domain.MatchPlayer{PlayerID: 3, TeamID: 2, Position: "por", Starting: true})
+		domain.MatchPlayer{PlayerID: 1, Position: "del", Starting: true, Goals: 1, Rating: ptr(uint8(80))},
+		domain.MatchPlayer{PlayerID: 3, Position: "por", Starting: true})
 
 	replacement := []domain.MatchPlayer{
-		{PlayerID: 2, TeamID: 1, Position: "por"},
-		{PlayerID: 1, TeamID: 1, Position: "med", Starting: true, MinutesPlayed: 90},
+		{PlayerID: 2, Position: "por"},
+		{PlayerID: 1, Position: "med", Starting: true},
 	}
 	if err := repo.SaveMatchPlayers(ctx, match.ID, replacement, nil); err != nil {
 		t.Fatalf("replace: %v", err)
@@ -59,7 +59,7 @@ func TestSaveMatchPlayersReplacesPlayersAndMVP(t *testing.T) {
 	}
 
 	// A failure keeps what there was
-	missing := []domain.MatchPlayer{{PlayerID: 99, TeamID: 1, Position: "del"}}
+	missing := []domain.MatchPlayer{{PlayerID: 99, Position: "del"}}
 	if err := repo.SaveMatchPlayers(ctx, match.ID, missing, ptr(uint64(1))); !errors.Is(err, domain.ErrInvalidData) {
 		t.Errorf("missing player error = %v, want ErrInvalidData", err)
 	}
@@ -74,7 +74,7 @@ func TestUpdateMatchKeepsTheMVP(t *testing.T) {
 	db := newTestDB(t)
 	createLeague(t, db)
 	repo := persistence.NewMatchRepository(db)
-	match := createMatch(t, db, "completed", 1, 2, 1, 0, ptr(uint64(1)), domain.MatchPlayer{PlayerID: 1, TeamID: 1, Position: "del"})
+	match := createMatch(t, db, "completed", 1, 2, 1, 0, ptr(uint64(1)), domain.MatchPlayer{PlayerID: 1, Position: "del"})
 
 	match.MVPPlayerID, match.Location = nil, "Elsewhere"
 	if err := repo.UpdateMatch(context.Background(), match.ID, match); err != nil {
@@ -105,13 +105,13 @@ func TestStandings(t *testing.T) {
 		t.Fatalf("standings = %+v, %v; want 3 rows", standings, err)
 	}
 	first, second, third := standings[0], standings[1], standings[2]
-	if first.Team.ShortName != "TA" || first.Rank != 1 || first.Points != 4 || first.Played != 2 || first.Wins != 1 || first.Draws != 1 || first.GoalsFor != 5 || first.GoalsAgainst != 2 {
+	if first.Team.FullName != "Team A" || !first.Team.IsClub || first.Rank != 1 || first.Points != 4 || first.Played != 2 || first.Wins != 1 || first.Draws != 1 || first.GoalsFor != 5 || first.GoalsAgainst != 2 {
 		t.Errorf("first = %+v", first)
 	}
-	if second.Team.ShortName != "TB" || second.Rank != 2 || second.Points != 1 || second.Losses != 1 {
+	if second.Team.FullName != "Team B" || second.Rank != 2 || second.Points != 1 || second.Losses != 1 {
 		t.Errorf("second = %+v", second)
 	}
-	if third.Team.ShortName != "TC" || third.Played != 0 || third.Points != 0 || third.GoalsFor != 0 {
+	if third.Team.FullName != "Team C" || third.Played != 0 || third.Points != 0 || third.GoalsFor != 0 {
 		t.Errorf("third = %+v, want a team without results", third)
 	}
 }
@@ -132,31 +132,31 @@ func TestPlayerStatsAndCareer(t *testing.T) {
 	repo := persistence.NewStatisticsRepository(db)
 	ctx := context.Background()
 	createMatch(t, db, "completed", 1, 2, 2, 0, ptr(uint64(1)),
-		domain.MatchPlayer{PlayerID: 1, TeamID: 1, Position: "del", Starting: true, MinutesPlayed: 90, Goals: 2, Rating: ptr(uint8(80))},
-		domain.MatchPlayer{PlayerID: 2, TeamID: 1, Position: "med"}) // Did not play
+		domain.MatchPlayer{PlayerID: 1, Position: "del", Starting: true, Goals: 2, Rating: ptr(uint8(80))},
+		domain.MatchPlayer{PlayerID: 2, Position: "med"})
 	createMatch(t, db, "in_progress", 2, 1, 0, 1, nil,
-		domain.MatchPlayer{PlayerID: 1, TeamID: 1, Position: "del", Starting: true, Goals: 1, Rating: ptr(uint8(71))})
+		domain.MatchPlayer{PlayerID: 1, Position: "del", Starting: true, Goals: 1, Rating: ptr(uint8(71))})
 	createMatch(t, db, "scheduled", 1, 3, 0, 0, nil,
-		domain.MatchPlayer{PlayerID: 1, TeamID: 1, Position: "del", Starting: true})
+		domain.MatchPlayer{PlayerID: 1, Position: "del", Starting: true})
 
-	stats, total, err := repo.GetPlayerStats(ctx, domain.PlayerStatsFilter{SeasonID: 1}, "goals", "desc", 0, 10)
-	if err != nil || total != 6 || len(stats) != 6 {
-		t.Fatalf("stats = %+v, total %d, %v; want the 6 players", stats, total, err)
+	stats, total, err := repo.GetPlayerStats(ctx, 1, "goals", "desc", 0, 10)
+	if err != nil || total != 2 || len(stats) != 2 {
+		t.Fatalf("stats = %+v, total %d, %v; want the squad", stats, total, err)
 	}
 	best := stats[0]
-	if best.Player.NickName != "A1" || best.Team.ShortName != "TA" || best.SquadNumber == nil || *best.SquadNumber != 1 ||
-		best.Matches != 2 || best.Starts != 2 || best.Goals != 3 || best.MinutesPlayed != 90 || best.MVPCount != 1 || best.Rating == nil || *best.Rating != 76 {
+	if best.Player.NickName != "A1" || best.SquadNumber == nil || *best.SquadNumber != 1 ||
+		best.Matches != 2 || best.Starts != 2 || best.Goals != 3 || best.MVPCount != 1 || best.Rating == nil || *best.Rating != 76 {
 		t.Errorf("best = %+v", best)
 	}
-	if other := stats[1]; other.Player.NickName != "A2" || other.Matches != 0 || other.Rating != nil {
-		t.Errorf("second = %+v, want A2 without matches", other)
+	if other := stats[1]; other.Player.NickName != "A2" || other.Matches != 1 || other.Starts != 0 || other.Rating != nil {
+		t.Errorf("second = %+v, want A2 with a match as a substitute", other)
 	}
 
-	team, total, err := repo.GetPlayerStats(ctx, domain.PlayerStatsFilter{SeasonID: 1, TeamID: ptr(uint64(2))}, "rating", "desc", 1, 1)
-	if err != nil || total != 2 || len(team) != 1 || team[0].Player.NickName != "B2" {
-		t.Errorf("second page of team B = %+v, total %d, %v; want B2 of 2", team, total, err)
+	page, total, err := repo.GetPlayerStats(ctx, 1, "rating", "desc", 1, 1)
+	if err != nil || total != 2 || len(page) != 1 || page[0].Player.NickName != "A2" {
+		t.Errorf("second page = %+v, total %d, %v; want A2 of 2", page, total, err)
 	}
-	if _, _, err := repo.GetPlayerStats(ctx, domain.PlayerStatsFilter{SeasonID: 1}, "goals; DROP TABLE users--", "desc", 0, 10); err == nil {
+	if _, _, err := repo.GetPlayerStats(ctx, 1, "goals; DROP TABLE users--", "desc", 0, 10); err == nil {
 		t.Error("unknown sort field was accepted")
 	}
 
@@ -164,9 +164,9 @@ func TestPlayerStatsAndCareer(t *testing.T) {
 	if err != nil || career.Goals != 3 || career.Matches != 2 || career.MVPCount != 1 || career.SquadNumber == nil || *career.SquadNumber != 1 {
 		t.Errorf("career = %+v, %v", career, err)
 	}
-	career, err = repo.GetPlayerCareer(ctx, 6)
-	if err != nil || career.Matches != 0 || career.Rating != nil || career.SquadNumber == nil || *career.SquadNumber != 2 {
-		t.Errorf("career without matches = %+v, %v", career, err)
+	career, err = repo.GetPlayerCareer(ctx, 4)
+	if err != nil || career.Matches != 0 || career.Rating != nil || career.SquadNumber != nil {
+		t.Errorf("career outside the squad = %+v, %v", career, err)
 	}
 }
 
@@ -197,10 +197,9 @@ func TestListFilters(t *testing.T) {
 		}
 	}
 
-	squads := persistence.NewPlayerTeamRepository(db)
-	filter := domain.PlayerTeamFilter{SeasonID: ptr(uint64(1)), TeamID: ptr(uint64(2))}
-	squad, total, err := squads.GetPaginatedPlayerTeams(ctx, filter, "squad_number", "desc", 0, 10)
-	if err != nil || total != 2 || squad[0].Player.NickName != "B2" || squad[0].Season.Year != 2030 {
+	squads := persistence.NewSquadMemberRepository(db)
+	squad, total, err := squads.GetPaginatedSquadMembers(ctx, ptr(uint64(1)), "squad_number", "desc", 0, 10)
+	if err != nil || total != 2 || squad[0].Player.NickName != "A2" || squad[0].Season.Year != 2030 {
 		t.Errorf("squad = %+v, total %d, %v", squad, total, err)
 	}
 
@@ -218,18 +217,18 @@ func TestListFilters(t *testing.T) {
 func TestSquadRules(t *testing.T) {
 	db := newTestDB(t)
 	createLeague(t, db)
-	repo := persistence.NewPlayerTeamRepository(db)
+	repo := persistence.NewSquadMemberRepository(db)
 	ctx := context.Background()
 
 	for name, tt := range map[string]struct {
-		place domain.PlayerTeam
+		place domain.SquadMember
 		want  error
 	}{
-		"player twice":     {domain.PlayerTeam{PlayerID: 1, TeamID: 1, SeasonID: 1}, domain.ErrRecordAlreadyExists},
-		"number twice":     {domain.PlayerTeam{PlayerID: 3, TeamID: 1, SeasonID: 1, SquadNumber: ptr(uint8(1))}, domain.ErrRecordAlreadyExists},
-		"missing player":   {domain.PlayerTeam{PlayerID: 99, TeamID: 1, SeasonID: 1}, domain.ErrInvalidData},
-		"without a number": {domain.PlayerTeam{PlayerID: 3, TeamID: 1, SeasonID: 1}, nil},
-		"no number again":  {domain.PlayerTeam{PlayerID: 4, TeamID: 1, SeasonID: 1}, nil},
+		"player twice":     {domain.SquadMember{PlayerID: 1, SeasonID: 1}, domain.ErrRecordAlreadyExists},
+		"number twice":     {domain.SquadMember{PlayerID: 3, SeasonID: 1, SquadNumber: ptr(uint8(1))}, domain.ErrRecordAlreadyExists},
+		"missing player":   {domain.SquadMember{PlayerID: 99, SeasonID: 1}, domain.ErrInvalidData},
+		"without a number": {domain.SquadMember{PlayerID: 3, SeasonID: 1}, nil},
+		"no number again":  {domain.SquadMember{PlayerID: 4, SeasonID: 1}, nil},
 	} {
 		if err := repo.Create(ctx, &tt.place); !errors.Is(err, tt.want) {
 			t.Errorf("%s: error = %v, want %v", name, err, tt.want)
@@ -241,27 +240,27 @@ func TestRecordsInUseCannotBeDeleted(t *testing.T) {
 	db := newTestDB(t)
 	createLeague(t, db)
 	ctx := context.Background()
-	match := createMatch(t, db, "completed", 1, 2, 0, 0, nil, domain.MatchPlayer{PlayerID: 1, TeamID: 1, Position: "del"})
-	squads := persistence.NewPlayerTeamRepository(db)
+	match := createMatch(t, db, "completed", 1, 2, 0, 0, nil, domain.MatchPlayer{PlayerID: 1, Position: "del"})
+	squads := persistence.NewSquadMemberRepository(db)
 
 	for name, remove := range map[string]func() error{
 		"season": func() error { return persistence.NewSeasonRepository(db).DeleteSeason(ctx, 1) },
 		"team":   func() error { return persistence.NewTeamRepository(db).DeleteTeam(ctx, 1) },
 		"player": func() error { return persistence.NewPlayerRepository(db).DeletePlayer(ctx, 1) },
-		"squad":  func() error { return squads.DeletePlayerTeam(ctx, 1) },
+		"squad":  func() error { return squads.DeleteSquadMember(ctx, 1) },
 	} {
 		if err := remove(); !errors.Is(err, domain.ErrRecordInUse) {
 			t.Errorf("%s: error = %v, want ErrRecordInUse", name, err)
 		}
 	}
-	if err := squads.DeletePlayerTeam(ctx, 2); err != nil {
+	if err := squads.DeleteSquadMember(ctx, 2); err != nil {
 		t.Errorf("player without matches: %v", err)
 	}
 
 	if err := persistence.NewMatchRepository(db).DeleteMatch(ctx, match.ID); err != nil {
 		t.Fatalf("delete match: %v", err)
 	}
-	if err := squads.DeletePlayerTeam(ctx, 1); err != nil {
+	if err := squads.DeleteSquadMember(ctx, 1); err != nil {
 		t.Errorf("player after deleting the match: %v", err)
 	}
 }
@@ -271,10 +270,10 @@ func TestThereIsOneClubAtMost(t *testing.T) {
 	createLeague(t, db)
 	repo := persistence.NewTeamRepository(db)
 	ctx := context.Background()
-	if club, err := repo.GetClub(ctx); err != nil || club != nil {
-		t.Fatalf("club = %v, %v; want none", club, err)
+	if club, err := repo.GetClub(ctx); err != nil || club == nil || club.ID != 1 {
+		t.Fatalf("club = %v, %v; want team 1", club, err)
 	}
-	for _, id := range []uint64{1, 2} {
+	for _, id := range []uint64{2, 3} {
 		team, err := repo.GetTeamByID(ctx, id)
 		if err != nil {
 			t.Fatal(err)

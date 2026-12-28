@@ -75,18 +75,19 @@ func openDB(t *testing.T, dsn string) *gorm.DB {
 
 // inconsistencies holds queries that count rows which contradict each other.
 var inconsistencies = map[string]string{
-	"player goals differ from the score": `SELECT COUNT(*) FROM matches m
-		CROSS JOIN LATERAL (VALUES (m.home_team_id, m.home_goals), (m.away_team_id, m.away_goals)) side(team_id, goals)
-		WHERE m.status = 'completed' AND side.goals <> (SELECT COALESCE(SUM(goals), 0) FROM match_players mp
-			WHERE mp.match_id = m.id AND mp.team_id = side.team_id)`,
+	"player goals differ from the score": `SELECT COUNT(*) FROM matches m JOIN teams t ON t.id IN (m.home_team_id, m.away_team_id)
+		WHERE t.is_club AND m.status = 'completed'
+			AND CASE WHEN t.id = m.home_team_id THEN m.home_goals ELSE m.away_goals END
+				<> (SELECT SUM(goals) FROM match_players mp WHERE mp.match_id = m.id)`,
 	"player outside the squad that season": `SELECT COUNT(*) FROM match_players mp JOIN matches m ON m.id = mp.match_id
-		WHERE mp.team_id NOT IN (m.home_team_id, m.away_team_id) OR NOT EXISTS (SELECT 1 FROM player_teams pt
-			WHERE pt.player_id = mp.player_id AND pt.team_id = mp.team_id AND pt.season_id = m.season_id)`,
+		WHERE NOT EXISTS (SELECT 1 FROM squad_members sm WHERE sm.player_id = mp.player_id AND sm.season_id = m.season_id)`,
 	"lineup without 7 starters": `SELECT COUNT(*) FROM (SELECT 1 FROM match_players
-		GROUP BY match_id, team_id HAVING COUNT(*) FILTER (WHERE starting) <> 7) l`,
-	"match that started without two lineups": `SELECT COUNT(*) FROM matches m WHERE m.status IN ('in_progress', 'completed')
-		AND (SELECT COUNT(DISTINCT team_id) FROM match_players mp WHERE mp.match_id = m.id) <> 2`,
-	"MVP without the best rating": `SELECT COUNT(*) FROM matches m WHERE m.status = 'completed' AND NOT EXISTS (
+		GROUP BY match_id HAVING COUNT(*) FILTER (WHERE starting) <> 7) l`,
+	"lineup in the wrong matches": `SELECT COUNT(*) FROM matches m JOIN teams t ON t.is_club
+		WHERE (t.id IN (m.home_team_id, m.away_team_id) AND m.status IN ('in_progress', 'completed'))
+			<> EXISTS (SELECT 1 FROM match_players mp WHERE mp.match_id = m.id)`,
+	"MVP without the best rating": `SELECT COUNT(*) FROM matches m WHERE m.status = 'completed'
+		AND EXISTS (SELECT 1 FROM match_players WHERE match_id = m.id) AND NOT EXISTS (
 		SELECT 1 FROM match_players mp WHERE mp.match_id = m.id AND mp.player_id = m.mvp_player_id
 			AND mp.rating = (SELECT MAX(rating) FROM match_players WHERE match_id = m.id))`,
 	"club count is not one": `SELECT ABS(COUNT(*) - 1) FROM teams WHERE is_club`,
@@ -108,7 +109,7 @@ func TestSeedIsConsistentAllYearRound(t *testing.T) {
 	} {
 		t.Run(now.Format(time.DateOnly), func(t *testing.T) {
 			if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-				player_teams, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
+				squad_members, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 				t.Fatalf("truncate: %v", err)
 			}
 			if err := seedAt(db, now); err != nil {
@@ -149,8 +150,8 @@ func checkDomainRules(t *testing.T, db *gorm.DB) {
 	validate(t, db, func(m *model.Player) bool {
 		return persistence.NewPlayerPersistenceMapper().ModelToDomain(m).IsValid()
 	})
-	validate(t, db, func(m *model.PlayerTeam) bool {
-		return persistence.NewPlayerTeamPersistenceMapper().ModelToDomain(m).IsValid()
+	validate(t, db, func(m *model.SquadMember) bool {
+		return persistence.NewSquadMemberPersistenceMapper().ModelToDomain(m).IsValid()
 	})
 	validate(t, db, func(m *model.Match) bool {
 		return persistence.NewMatchPersistenceMapper().ModelToDomain(m).IsValid()

@@ -5,22 +5,21 @@ import (
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 )
 
-type PlayerTeamPersistenceMapper struct{}
+type SquadMemberPersistenceMapper struct{}
 
-func NewPlayerTeamPersistenceMapper() *PlayerTeamPersistenceMapper {
-	return &PlayerTeamPersistenceMapper{}
+func NewSquadMemberPersistenceMapper() *SquadMemberPersistenceMapper {
+	return &SquadMemberPersistenceMapper{}
 }
 
 // Domain to Model Conversions (Infrastructure layer)
-func (m *PlayerTeamPersistenceMapper) DomainToModel(entity *domain.PlayerTeam) *model.PlayerTeam {
+func (m *SquadMemberPersistenceMapper) DomainToModel(entity *domain.SquadMember) *model.SquadMember {
 	if entity == nil {
 		return nil
 	}
 
-	return &model.PlayerTeam{
+	return &model.SquadMember{
 		ID:          entity.ID,
 		PlayerID:    entity.PlayerID,
-		TeamID:      entity.TeamID,
 		SeasonID:    entity.SeasonID,
 		SquadNumber: entity.SquadNumber,
 		CreatedAt:   entity.CreatedAt,
@@ -28,7 +27,7 @@ func (m *PlayerTeamPersistenceMapper) DomainToModel(entity *domain.PlayerTeam) *
 	}
 }
 
-func (m *PlayerTeamPersistenceMapper) ModelToDomain(model *model.PlayerTeam) *domain.PlayerTeam {
+func (m *SquadMemberPersistenceMapper) ModelToDomain(model *model.SquadMember) *domain.SquadMember {
 	if model == nil {
 		return nil
 	}
@@ -39,25 +38,17 @@ func (m *PlayerTeamPersistenceMapper) ModelToDomain(model *model.PlayerTeam) *do
 		player = playerMapper.ModelToDomain(model.Player)
 	}
 
-	var team *domain.Team
-	if model.Team != nil {
-		teamMapper := NewTeamPersistenceMapper()
-		team = teamMapper.ModelToDomain(model.Team)
-	}
-
 	var season *domain.Season
 	if model.Season != nil {
 		seasonMapper := NewSeasonPersistenceMapper()
 		season = seasonMapper.ModelToDomain(model.Season)
 	}
 
-	return &domain.PlayerTeam{
+	return &domain.SquadMember{
 		ID:          model.ID,
 		PlayerID:    model.PlayerID,
-		TeamID:      model.TeamID,
 		SeasonID:    model.SeasonID,
 		Player:      player,
-		Team:        team,
 		Season:      season,
 		SquadNumber: model.SquadNumber,
 		CreatedAt:   model.CreatedAt,
@@ -65,12 +56,12 @@ func (m *PlayerTeamPersistenceMapper) ModelToDomain(model *model.PlayerTeam) *do
 	}
 }
 
-func (m *PlayerTeamPersistenceMapper) ModelListToDomain(models []model.PlayerTeam) []domain.PlayerTeam {
+func (m *SquadMemberPersistenceMapper) ModelListToDomain(models []model.SquadMember) []domain.SquadMember {
 	if models == nil {
 		return nil
 	}
 
-	domains := make([]domain.PlayerTeam, len(models))
+	domains := make([]domain.SquadMember, len(models))
 	for i, model := range models {
 		domain := m.ModelToDomain(&model)
 		if domain != nil {

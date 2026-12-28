@@ -2,22 +2,20 @@ package dto
 
 // PlayerTotals adds up the matches of a player. It is calculated, never stored.
 type PlayerTotals struct {
-	Matches       uint16 `json:"matches"`
-	Starts        uint16 `json:"starts"`
-	MinutesPlayed uint32 `json:"minutes_played"`
-	Goals         uint16 `json:"goals"`
-	Assists       uint16 `json:"assists"`
-	Saves         uint16 `json:"saves"`
-	YellowCards   uint16 `json:"yellow_cards"`
-	RedCards      uint16 `json:"red_cards"`
-	MVPCount      uint16 `json:"mvp_count"`
-	Rating        *uint8 `json:"rating"` // Average, or null without rated matches
+	Matches     uint16 `json:"matches"`
+	Starts      uint16 `json:"starts"`
+	Goals       uint16 `json:"goals"`
+	Assists     uint16 `json:"assists"`
+	Saves       uint16 `json:"saves"`
+	YellowCards uint16 `json:"yellow_cards"`
+	RedCards    uint16 `json:"red_cards"`
+	MVPCount    uint16 `json:"mvp_count"`
+	Rating      *uint8 `json:"rating"` // Average, or null without rated matches
 }
 
-// PlayerSeasonStatsResponse holds the totals of a player in one team and season.
+// PlayerSeasonStatsResponse holds the totals of a player in one season.
 type PlayerSeasonStatsResponse struct {
 	Player      PlayerShort `json:"player"`
-	Team        TeamShort   `json:"team"`
 	SquadNumber *uint8      `json:"squad_number"`
 	PlayerTotals
 }

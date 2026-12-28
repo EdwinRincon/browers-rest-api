@@ -33,12 +33,11 @@ func (m *StatisticsHTTPMapper) StandingsToDTO(standings []domain.Standing) []dto
 }
 
 func (m *StatisticsHTTPMapper) PlayerStatsToDTO(stats []domain.PlayerSeasonStats) []dto.PlayerSeasonStatsResponse {
-	playerMapper, teamMapper := NewPlayerHTTPMapper(), NewTeamHTTPMapper()
+	playerMapper := NewPlayerHTTPMapper()
 	result := make([]dto.PlayerSeasonStatsResponse, len(stats))
 	for i := range stats {
 		result[i] = dto.PlayerSeasonStatsResponse{
 			Player:       *playerMapper.DomainToShortDTO(&stats[i].Player),
-			Team:         *teamMapper.DomainToShortDTO(&stats[i].Team),
 			SquadNumber:  stats[i].SquadNumber,
 			PlayerTotals: playerTotalsToDTO(stats[i].PlayerTotals),
 		}

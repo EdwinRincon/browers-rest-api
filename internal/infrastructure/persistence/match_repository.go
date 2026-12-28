@@ -112,7 +112,7 @@ func (mr *MatchRepositoryImpl) GetMatchPlayers(ctx context.Context, matchID uint
 	err := mr.db.WithContext(ctx).
 		Preload("Player").
 		Where("match_id = ?", matchID).
-		Order("team_id, starting DESC, player_id").
+		Order("starting DESC, player_id").
 		Find(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("error getting the players of a match: %w", err)

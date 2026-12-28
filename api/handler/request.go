@@ -84,11 +84,13 @@ func domainError(err error, resource string) *helper.AppError {
 	case errors.Is(err, domain.ErrCurrentSeason):
 		return helper.NewRuleConflictError(helper.ReasonCurrentSeason, "The current season cannot be deleted")
 	case errors.Is(err, domain.ErrMatchHasPlayers):
-		return helper.NewRuleConflictError(helper.ReasonMatchHasPlayers, "Remove the players before changing the teams or the season")
+		return helper.NewRuleConflictError(helper.ReasonMatchHasPlayers, "Remove the players before changing the season or taking the club out of the match")
 	case errors.Is(err, domain.ErrTooManyStarters):
-		return helper.NewRuleConflictError(helper.ReasonTooManyStarters, fmt.Sprintf("A team has more than %d starters", domain.MaxStarters))
+		return helper.NewRuleConflictError(helper.ReasonTooManyStarters, fmt.Sprintf("The lineup has more than %d starters", domain.MaxStarters))
 	case errors.Is(err, domain.ErrPlayerNotInSquad):
-		return helper.NewRuleConflictError(helper.ReasonPlayerNotInSquad, "A player is not in the squad of the team")
+		return helper.NewRuleConflictError(helper.ReasonPlayerNotInSquad, "A player is not in the squad of the season")
+	case errors.Is(err, domain.ErrNotClubMatch):
+		return helper.NewRuleConflictError(helper.ReasonNotClubMatch, "Only the matches of the club have a lineup")
 	case errors.Is(err, domain.ErrMVPNotInMatch):
 		return helper.NewRuleConflictError(helper.ReasonMVPNotInMatch, "The MVP is not in the match")
 	default:

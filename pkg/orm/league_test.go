@@ -107,7 +107,7 @@ func TestMigrateReplacesAnEmptyOldSchema(t *testing.T) {
 			t.Fatalf("migrate: %v", err)
 		}
 	}
-	if db.Migrator().HasTable("team_stats") || !db.Migrator().HasTable("match_players") {
+	if db.Migrator().HasTable("player_teams") || !db.Migrator().HasTable("match_players") {
 		t.Error("the league tables are not the new ones")
 	}
 	assertAccountIsIntact(t, db)

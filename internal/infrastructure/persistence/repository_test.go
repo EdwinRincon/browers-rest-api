@@ -2,6 +2,7 @@ package persistence_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sync"
 	"testing"
@@ -48,7 +49,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		t.Fatalf("migrate: %v", migrateErr)
 	}
 	if err := db.Exec(`TRUNCATE roles, seasons, teams, users, articles, players, matches,
-		player_teams, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
+		squad_members, match_players, passkeys, invitations, auth_challenges RESTART IDENTITY`).Error; err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	return db
@@ -61,29 +62,31 @@ func newMatch(kickoff time.Time) *domain.Match {
 	}
 }
 
-// createLeague creates the current season 2030, the teams 1 to 3 and the players 1 to 6:
-// two per team, with the numbers 1 and 2.
+// createLeague creates the current season 2030, the teams 1 to 3, the first of which is the
+// club, and the players A1 to A4. A1 and A2 are in the squad, with the numbers 1 and 2.
 func createLeague(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	ctx := context.Background()
 	if err := persistence.NewSeasonRepository(db).CreateSeason(ctx, newSeason(2030, true)); err != nil {
 		t.Fatalf("create season: %v", err)
 	}
-	for i := range 3 {
-		name := string(rune('A' + i))
-		team := &domain.Team{FullName: "Team " + name, ShortName: "T" + name, Shield: "https://example.com/s.png"}
+	for i, name := range []string{"A", "B", "C"} {
+		team := &domain.Team{FullName: "Team " + name, IsClub: i == 0}
 		if err := persistence.NewTeamRepository(db).CreateTeam(ctx, team); err != nil {
 			t.Fatalf("create team: %v", err)
 		}
-		for number := uint8(1); number <= 2; number++ {
-			player := &domain.Player{NickName: name + string(rune('0'+number)), Height: 180, Country: "CO", Foot: "R", Position: "del"}
-			if err := persistence.NewPlayerRepository(db).CreatePlayer(ctx, player); err != nil {
-				t.Fatalf("create player: %v", err)
-			}
-			place := &domain.PlayerTeam{PlayerID: player.ID, TeamID: team.ID, SeasonID: 1, SquadNumber: &number}
-			if err := persistence.NewPlayerTeamRepository(db).Create(ctx, place); err != nil {
-				t.Fatalf("create squad place: %v", err)
-			}
+	}
+	for number := uint8(1); number <= 4; number++ {
+		player := &domain.Player{NickName: fmt.Sprintf("A%d", number), Height: 180, Country: "CO", Foot: "R", Position: "del"}
+		if err := persistence.NewPlayerRepository(db).CreatePlayer(ctx, player); err != nil {
+			t.Fatalf("create player: %v", err)
+		}
+		if number > 2 {
+			continue
+		}
+		member := &domain.SquadMember{PlayerID: player.ID, SeasonID: 1, SquadNumber: &number}
+		if err := persistence.NewSquadMemberRepository(db).Create(ctx, member); err != nil {
+			t.Fatalf("create squad member: %v", err)
 		}
 	}
 }

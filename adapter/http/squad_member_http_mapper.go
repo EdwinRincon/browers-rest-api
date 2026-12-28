@@ -5,32 +5,31 @@ import (
 	"github.com/EdwinRincon/browersfc-api/domain"
 )
 
-type PlayerTeamHTTPMapper struct{}
+type SquadMemberHTTPMapper struct{}
 
-func NewPlayerTeamHTTPMapper() *PlayerTeamHTTPMapper {
-	return &PlayerTeamHTTPMapper{}
+func NewSquadMemberHTTPMapper() *SquadMemberHTTPMapper {
+	return &SquadMemberHTTPMapper{}
 }
 
 // DTO to Domain Conversions (HTTP layer)
-func (m *PlayerTeamHTTPMapper) DTOToDomain(dto *dto.CreatePlayerTeamRequest) *domain.PlayerTeam {
+func (m *SquadMemberHTTPMapper) DTOToDomain(dto *dto.CreateSquadMemberRequest) *domain.SquadMember {
 	if dto == nil {
 		return nil
 	}
 
-	return &domain.PlayerTeam{
+	return &domain.SquadMember{
 		PlayerID:    dto.PlayerID,
-		TeamID:      dto.TeamID,
 		SeasonID:    dto.SeasonID,
 		SquadNumber: dto.SquadNumber,
 	}
 }
 
-func (m *PlayerTeamHTTPMapper) DomainToDTO(entity *domain.PlayerTeam) *dto.PlayerTeamResponse {
+func (m *SquadMemberHTTPMapper) DomainToDTO(entity *domain.SquadMember) *dto.SquadMemberResponse {
 	if entity == nil {
 		return nil
 	}
 
-	response := &dto.PlayerTeamResponse{
+	response := &dto.SquadMemberResponse{
 		ID:          entity.ID,
 		SquadNumber: entity.SquadNumber,
 		CreatedAt:   entity.CreatedAt,
@@ -46,14 +45,6 @@ func (m *PlayerTeamHTTPMapper) DomainToDTO(entity *domain.PlayerTeam) *dto.Playe
 		}
 	}
 
-	if entity.Team != nil {
-		teamMapper := NewTeamHTTPMapper()
-		teamShort := teamMapper.DomainToShortDTO(entity.Team)
-		if teamShort != nil {
-			response.Team = *teamShort
-		}
-	}
-
 	if entity.Season != nil {
 		seasonMapper := NewSeasonHTTPMapper()
 		seasonShort := seasonMapper.DomainToShortDTO(entity.Season)
@@ -65,12 +56,12 @@ func (m *PlayerTeamHTTPMapper) DomainToDTO(entity *domain.PlayerTeam) *dto.Playe
 	return response
 }
 
-func (m *PlayerTeamHTTPMapper) DomainListToDTO(entities []domain.PlayerTeam) []dto.PlayerTeamResponse {
+func (m *SquadMemberHTTPMapper) DomainListToDTO(entities []domain.SquadMember) []dto.SquadMemberResponse {
 	if entities == nil {
 		return nil
 	}
 
-	result := make([]dto.PlayerTeamResponse, len(entities))
+	result := make([]dto.SquadMemberResponse, len(entities))
 	for i, entity := range entities {
 		response := m.DomainToDTO(&entity)
 		if response != nil {

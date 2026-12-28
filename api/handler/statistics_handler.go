@@ -6,7 +6,6 @@ import (
 	"time"
 
 	httpMapper "github.com/EdwinRincon/browersfc-api/adapter/http"
-	"github.com/EdwinRincon/browersfc-api/domain"
 	"github.com/EdwinRincon/browersfc-api/helper"
 	domainservice "github.com/EdwinRincon/browersfc-api/internal/domain/service"
 	"github.com/gin-gonic/gin"
@@ -52,11 +51,10 @@ func (h *StatisticsHandler) GetStandings(c *gin.Context) {
 
 // GetPlayerStats godoc
 // @Summary Get the player statistics of a season
-// @Description Add up the matches in play and completed of every player of the squads.
+// @Description Add up the matches in play and completed of every player of the squad.
 // @Tags statistics
 // @Produce json
 // @Param id path int true "Season ID"
-// @Param team_id query int false "Team ID"
 // @Param page query int false "Page number" default(0)
 // @Param pageSize query int false "Page size" default(10)
 // @Param sort query string false "Sort field" default(goals)
@@ -69,16 +67,11 @@ func (h *StatisticsHandler) GetPlayerStats(c *gin.Context) {
 	if !ok {
 		return
 	}
-	teamID, ok := readFilterID(c, "team_id")
-	if !ok {
-		return
-	}
 	params := readListParams(c, "goals", "desc")
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
 
-	filter := domain.PlayerStatsFilter{SeasonID: id, TeamID: teamID}
-	stats, total, err := h.StatisticsDomainService.GetPlayerStats(ctx, filter, params.sort, params.order, params.page, params.pageSize)
+	stats, total, err := h.StatisticsDomainService.GetPlayerStats(ctx, id, params.sort, params.order, params.page, params.pageSize)
 	if err != nil {
 		writeDomainError(c, err, "season")
 		return

@@ -11,14 +11,14 @@ import (
 type EntityType string
 
 const (
-	EntityArticle    EntityType = "article"
-	EntityMatch      EntityType = "match"
-	EntityPlayer     EntityType = "player"
-	EntityPlayerTeam EntityType = "player_team"
-	EntityRole       EntityType = "role"
-	EntitySeason     EntityType = "season"
-	EntityTeam       EntityType = "team"
-	EntityUser       EntityType = "user"
+	EntityArticle     EntityType = "article"
+	EntityMatch       EntityType = "match"
+	EntityPlayer      EntityType = "player"
+	EntitySquadMember EntityType = "squad_member"
+	EntityRole        EntityType = "role"
+	EntitySeason      EntityType = "season"
+	EntityTeam        EntityType = "team"
+	EntityUser        EntityType = "user"
 )
 
 // SortOrder indicates the direction of sorting (ascending or descending).
@@ -84,16 +84,14 @@ var EntitySortConfig = map[EntityType]map[string]SortConfig{
 		"created_at":        {SQLFragment: "players.created_at", IsRelation: false},
 		"updated_at":        {SQLFragment: "players.updated_at", IsRelation: false},
 	},
-	EntityPlayerTeam: {
-		"id":           {SQLFragment: "player_teams.id", IsRelation: false},
-		"player_id":    {SQLFragment: "player_teams.player_id", IsRelation: false},
-		"team_id":      {SQLFragment: "player_teams.team_id", IsRelation: false},
-		"season_id":    {SQLFragment: "player_teams.season_id", IsRelation: false},
-		"squad_number": {SQLFragment: "player_teams.squad_number", IsRelation: false},
-		"created_at":   {SQLFragment: "player_teams.created_at", IsRelation: false},
-		"updated_at":   {SQLFragment: "player_teams.updated_at", IsRelation: false},
-		"player_name":  {SQLFragment: "(SELECT nick_name FROM players WHERE players.id = player_teams.player_id)", IsRelation: true},
-		"team_name":    {SQLFragment: "(SELECT short_name FROM teams WHERE teams.id = player_teams.team_id)", IsRelation: true},
+	EntitySquadMember: {
+		"id":           {SQLFragment: "squad_members.id", IsRelation: false},
+		"player_id":    {SQLFragment: "squad_members.player_id", IsRelation: false},
+		"season_id":    {SQLFragment: "squad_members.season_id", IsRelation: false},
+		"squad_number": {SQLFragment: "squad_members.squad_number", IsRelation: false},
+		"created_at":   {SQLFragment: "squad_members.created_at", IsRelation: false},
+		"updated_at":   {SQLFragment: "squad_members.updated_at", IsRelation: false},
+		"player_name":  {SQLFragment: "(SELECT nick_name FROM players WHERE players.id = squad_members.player_id)", IsRelation: true},
 	},
 	EntityRole: {
 		"id":          {SQLFragment: "roles.id", IsRelation: false},
