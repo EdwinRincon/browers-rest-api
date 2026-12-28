@@ -1,18 +1,35 @@
 package seed
 
 import (
+	"errors"
 	"fmt"
-	"math/rand"
+	"math/rand/v2"
 	"time"
 
+	"github.com/EdwinRincon/browersfc-api/config"
 	"github.com/EdwinRincon/browersfc-api/internal/infrastructure/persistence/model"
 	"github.com/EdwinRincon/browersfc-api/pkg/orm"
 	"github.com/brianvoe/gofakeit/v7"
 	"gorm.io/gorm"
 )
 
-// SeedDatabase populates the database with fake data
+// randomN returns a random number in [0, n) for fake data.
+func randomN[T int | uint8 | uint16](n T) T {
+	return rand.N(n) // #nosec G404 -- fake data needs no secure randomness
+}
+
+// randomChance reports true with the given probability.
+func randomChance(probability float64) bool {
+	return float64(randomN(1000)) < probability*1000
+}
+
+// SeedDatabase populates the database with fake data. It refuses to run outside
+// development, so that fake accounts never reach the production database.
 func SeedDatabase() error {
+	if !config.IsDevelopment() {
+		return errors.New("seeding requires GIN_MODE=debug")
+	}
+
 	// Get database connection
 	db, err := orm.GetDBInstance()
 	if err != nil {
@@ -161,12 +178,12 @@ func seedSeasons(db *gorm.DB) ([]model.Season, error) {
 	currentYear := time.Now().Year()
 
 	for i := range seasons {
-		year := uint16(currentYear - 4 + i)
-		startDate := time.Date(int(year), 8, 1, 0, 0, 0, 0, time.UTC)
-		endDate := time.Date(int(year)+1, 5, 31, 0, 0, 0, 0, time.UTC)
+		year := currentYear - 4 + i
+		startDate := time.Date(year, 8, 1, 0, 0, 0, 0, time.UTC)
+		endDate := time.Date(year+1, 5, 31, 0, 0, 0, 0, time.UTC)
 
 		seasons[i] = model.Season{
-			Year:      year,
+			Year:      uint16(year), // #nosec G115 -- a calendar year
 			StartDate: startDate,
 			EndDate:   endDate,
 			IsCurrent: i == 4, // The latest season is current
@@ -199,23 +216,23 @@ func seedPlayers(db *gorm.DB, users []model.User) ([]model.Player, error) {
 		}
 		players[i] = model.Player{
 			NickName:         gofakeit.Username(),
-			Height:           uint16(160 + rand.Intn(40)), // Height between 160-200 cm
+			Height:           160 + randomN[uint16](40), // Height between 160-200 cm
 			Country:          gofakeit.CountryAbr(),
 			SecondaryCountry: gofakeit.CountryAbr(),
-			Foot:             feet[rand.Intn(len(feet))],
-			Age:              uint8(18 + rand.Intn(20)),
-			SquadNumber:      uint8(1 + rand.Intn(99)),
-			Rating:           uint8(50 + rand.Intn(51)),
-			Matches:          uint16(rand.Intn(100)),
-			YCards:           uint8(rand.Intn(10)),
-			RCards:           uint8(rand.Intn(3)),
-			Goals:            uint16(rand.Intn(50)),
-			Assists:          uint16(rand.Intn(30)),
-			Saves:            uint16(rand.Intn(100)),
+			Foot:             feet[randomN(len(feet))],
+			Age:              18 + randomN[uint8](20),
+			SquadNumber:      1 + randomN[uint8](99),
+			Rating:           50 + randomN[uint8](51),
+			Matches:          randomN[uint16](100),
+			YCards:           randomN[uint8](10),
+			RCards:           randomN[uint8](3),
+			Goals:            randomN[uint16](50),
+			Assists:          randomN[uint16](30),
+			Saves:            randomN[uint16](100),
 			Position:         positions[i%len(positions)],
-			Injured:          rand.Float32() < 0.2, // 20% chance of being injured
+			Injured:          randomChance(0.2), // 20% chance of being injured
 			CareerSummary:    summary,
-			MVPCount:         uint8(rand.Intn(10)),
+			MVPCount:         randomN[uint8](10),
 			UserID:           userID,
 		}
 	}
@@ -262,11 +279,11 @@ func seedTeamStats(db *gorm.DB, teams []model.Team, seasons []model.Season) erro
 	for _, team := range teams {
 		for _, season := range seasons {
 			// Generate random stats for each team in each season
-			wins := uint16(rand.Intn(15))
-			draws := uint16(rand.Intn(10))
-			losses := uint16(rand.Intn(15))
-			goalsFor := uint16(rand.Intn(60))
-			goalsAgainst := uint16(rand.Intn(40))
+			wins := randomN[uint16](15)
+			draws := randomN[uint16](10)
+			losses := randomN[uint16](15)
+			goalsFor := randomN[uint16](60)
+			goalsAgainst := randomN[uint16](40)
 
 			teamStats = append(teamStats, model.TeamStat{
 				TeamID:       team.ID,
@@ -276,8 +293,8 @@ func seedTeamStats(db *gorm.DB, teams []model.Team, seasons []model.Season) erro
 				Losses:       losses,
 				GoalsFor:     goalsFor,
 				GoalsAgainst: goalsAgainst,
-				Points:       int16(wins*3 + draws),
-				Rank:         uint16(1 + rand.Intn(10)),
+				Points:       int16(wins*3 + draws), // #nosec G115 -- at most 51
+				Rank:         1 + randomN[uint16](10),
 			})
 		}
 	}
@@ -306,8 +323,8 @@ func seedMatches(db *gorm.DB, teams []model.Team, seasons []model.Season, player
 		matchDate := gofakeit.DateRange(currentSeason.StartDate, currentSeason.EndDate)
 
 		// Random kickoff time (HH:MM)
-		hour := rand.Intn(12) + 10  // Between 10:00 and 21:00
-		minute := rand.Intn(4) * 15 // 00, 15, 30, or 45
+		hour := randomN(12) + 10  // Between 10:00 and 21:00
+		minute := randomN(4) * 15 // 00, 15, 30, or 45
 
 		// Combine into full kickoff datetime
 		kickoff := time.Date(
@@ -323,14 +340,14 @@ func seedMatches(db *gorm.DB, teams []model.Team, seasons []model.Season, player
 		// For completed matches, set goals
 		var homeGoals, awayGoals uint8
 		if statuses[i%len(statuses)] == "completed" {
-			homeGoals = uint8(rand.Intn(5))
-			awayGoals = uint8(rand.Intn(5))
+			homeGoals = randomN[uint8](5)
+			awayGoals = randomN[uint8](5)
 		}
 
 		// Set MVP for completed matches
 		var mvpPlayerID *uint64
 		if statuses[i%len(statuses)] == "completed" {
-			playerID := players[rand.Intn(len(players))].ID
+			playerID := players[randomN(len(players))].ID
 			mvpPlayerID = &playerID
 		}
 
@@ -368,7 +385,7 @@ func seedLineups(db *gorm.DB, players []model.Player, matches []model.Match) err
 			Position: positions[i%len(positions)],
 			PlayerID: players[playerIndex].ID,
 			MatchID:  matches[matchIndex].ID,
-			Starting: rand.Float32() > 0.3, // 70% chance of being a starting player
+			Starting: randomChance(0.7), // 70% chance of being a starting player
 		})
 	}
 
@@ -437,64 +454,64 @@ func generatePlayerStat(player model.Player, match model.Match, seasonID uint64,
 	positions := []string{"por", "ceni", "cenm", "cend", "lati", "med", "latd", "del", "deli", "deld"}
 
 	// Generate random stats
-	goals := uint8(rand.Intn(3))   // 0-2 goals
-	assists := uint8(rand.Intn(3)) // 0-2 assists
-	saves := uint8(0)              // Default 0
+	goals := randomN[uint8](3)   // 0-2 goals
+	assists := randomN[uint8](3) // 0-2 assists
+	saves := uint8(0)            // Default 0
 
 	// Adjust stats based on position
 	if player.Position == "por" { // If goalkeeper
-		saves = uint8(rand.Intn(6)) // 0-5 saves
-		goals = 0                   // No goals for goalkeepers typically
-		assists = 0                 // No assists for goalkeepers typically
+		saves = randomN[uint8](6) // 0-5 saves
+		goals = 0                 // No goals for goalkeepers typically
+		assists = 0               // No assists for goalkeepers typically
 	}
 
 	// Handle cards
 	yellowCards := uint8(0)
-	if rand.Float32() < 0.2 { // 20% chance of yellow card
+	if randomChance(0.2) { // 20% chance of yellow card
 		yellowCards = 1
 	}
 
 	redCards := uint8(0)
-	if rand.Float32() < 0.05 { // 5% chance of red card
+	if randomChance(0.05) { // 5% chance of red card
 		redCards = 1
 		yellowCards = 0 // If red card, no yellow (direct red)
 	}
 
 	// Calculate rating
-	rating := uint8(50 + rand.Intn(51)) // 50-100 rating
+	rating := 50 + randomN[uint8](51) // 50-100 rating
 
 	// Players with goals/assists/saves tend to have higher ratings
 	if goals > 0 || assists > 0 || saves > 3 {
-		rating = uint8(75 + rand.Intn(26)) // 75-100 rating
+		rating = 75 + randomN[uint8](26) // 75-100 rating
 	}
 
 	// MVP should have high rating
 	if isMVP {
-		rating = uint8(85 + rand.Intn(16)) // 85-100 rating
+		rating = 85 + randomN[uint8](16) // 85-100 rating
 	}
 
 	// Determine if starting and minutes played
-	starting := rand.Float32() > 0.2 // 80% chance of starting
+	starting := randomChance(0.8) // 80% chance of starting
 
 	var minutesPlayed uint8
 	if starting {
 		// Starters typically play between 60-90 minutes
-		minutesPlayed = uint8(60 + rand.Intn(31))
+		minutesPlayed = 60 + randomN[uint8](31)
 
 		// If red card, likely played fewer minutes
 		if redCards > 0 {
-			minutesPlayed = uint8(rand.Intn(70) + 1) // 1-70 minutes
+			minutesPlayed = 1 + randomN[uint8](70) // 1-70 minutes
 		}
 	} else {
 		// Substitutes typically play between 1-30 minutes
-		minutesPlayed = uint8(1 + rand.Intn(30))
+		minutesPlayed = 1 + randomN[uint8](30)
 	}
 
 	// Randomly decide if we want to set a TeamID (for demonstration of the feature)
 	var teamID *uint64
-	if rand.Float32() > 0.5 { // 50% chance of setting team ID
+	if randomChance(0.5) { // 50% chance of setting team ID
 		// Randomly assign either home or away team
-		if rand.Float32() > 0.5 {
+		if randomChance(0.5) {
 			teamID = &match.HomeTeamID
 		} else {
 			teamID = &match.AwayTeamID
@@ -515,7 +532,7 @@ func generatePlayerStat(player model.Player, match model.Match, seasonID uint64,
 		IsStarting:    starting,
 		MinutesPlayed: minutesPlayed,
 		IsMVP:         isMVP,
-		Position:      positions[rand.Intn(len(positions))], // Random position
+		Position:      positions[randomN(len(positions))], // Random position
 	}
 }
 
