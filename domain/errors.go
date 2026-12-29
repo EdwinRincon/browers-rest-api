@@ -37,4 +37,9 @@ var (
 	ErrTooManyViewers   = errors.New("too many viewers")
 	ErrVideoQuota       = errors.New("the video of the month is used up")
 	ErrNotOwner         = errors.New("it belongs to another person")
+
+	ErrChatClosed       = errors.New("the chat is closed")
+	ErrChatMuted        = errors.New("the author is muted")
+	ErrChatTooFast      = errors.New("the author writes too fast")
+	ErrNicknameReserved = errors.New("the nickname is reserved")
 )

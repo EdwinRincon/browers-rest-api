@@ -128,6 +128,14 @@ func domainError(err error, resource string) *helper.AppError {
 		return helper.NewRuleConflictError(helper.ReasonTooManyViewers, "There is no room for more viewers")
 	case errors.Is(err, domain.ErrVideoQuota):
 		return helper.NewRuleConflictError(helper.ReasonVideoQuota, "The video of this month is used up")
+	case errors.Is(err, domain.ErrChatClosed):
+		return helper.NewRuleConflictError(helper.ReasonChatClosed, "The chat is only for reading")
+	case errors.Is(err, domain.ErrChatMuted):
+		return helper.NewRuleConflictError(helper.ReasonChatMuted, "An administrator muted this author")
+	case errors.Is(err, domain.ErrChatTooFast):
+		return helper.NewRuleConflictError(helper.ReasonChatTooFast, "Wait before writing again")
+	case errors.Is(err, domain.ErrNicknameReserved):
+		return helper.NewRuleConflictError(helper.ReasonNicknameReserved, "The nickname looks like somebody of the club")
 	case errors.Is(err, domain.ErrNotOwner):
 		return helper.NewForbiddenError("It belongs to another person")
 	case errors.Is(err, domain.ErrCamerasDisabled):

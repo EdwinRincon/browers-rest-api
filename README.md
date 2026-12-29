@@ -77,7 +77,7 @@ config/           Settings
 domain/           Entities and repository interfaces
 internal/
 ├── domain/service/    Business rules
-└── infrastructure/    PostgreSQL repositories, passkeys, live scores and notifications
+└── infrastructure/    PostgreSQL repositories, passkeys, live scores, cameras, chat and notifications
 pkg/              Logging, tokens, schema, sample data and validation
 server/           Dependency wiring
 ```
@@ -101,7 +101,7 @@ TEST_DATABASE_URL='postgresql://postgres:test@localhost:5432/postgres?sslmode=di
 
 ## Deployment
 
-`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS. Run a single instance: the live scores are shared in memory.
+`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS. Run a single instance: the live scores and the chat are in memory.
 
 ## Security
 

@@ -180,6 +180,19 @@ func TestOnlyAdministratorsRunTheMatches(t *testing.T) {
 	}
 }
 
+func TestOnlyAdministratorsModerateTheChat(t *testing.T) {
+	a := newApp(t)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodDelete, "/api/admin/matches/1/chat/messages/1"},
+		{http.MethodPost, "/api/admin/matches/1/chat/messages/1/mute"},
+		{http.MethodDelete, "/api/admin/matches/1/chat/mutes"},
+		{http.MethodPut, "/api/admin/matches/1/chat/mode"},
+	} {
+		a.wantStatus(a.do(route.method, route.path, "", nil), http.StatusUnauthorized)
+		a.wantStatus(a.do(route.method, route.path, a.token(teamID), nil), http.StatusForbidden)
+	}
+}
+
 func TestOnlyTheTeamUsesTheCameras(t *testing.T) {
 	a := newApp(t)
 	for _, route := range []struct{ method, path string }{

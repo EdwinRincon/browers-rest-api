@@ -99,6 +99,11 @@ const (
 	ReasonTooManyCameras   = "too_many_cameras"
 	ReasonTooManyViewers   = "too_many_viewers"
 	ReasonVideoQuota       = "video_quota"
+
+	ReasonChatClosed       = "chat_closed"
+	ReasonChatMuted        = "chat_muted"
+	ReasonChatTooFast      = "chat_too_fast"
+	ReasonNicknameReserved = "nickname_reserved"
 )
 
 // NewRecentLoginRequiredError creates a user-safe 403 error for operations that need a recent login

@@ -37,6 +37,7 @@ type Server struct {
 	JWTSecret []byte
 	Web       config.Web
 	liveFeed  *live.Hub
+	chatFeed  *live.ChatHub
 
 	// sweep enforces the limits that depend on time
 	sweep func(ctx context.Context)
@@ -74,6 +75,7 @@ type Repositories struct {
 	PasskeyVerifier domain.PasskeyVerifier
 	LiveMatch       domain.LiveMatchRepository
 	LiveFeed        domain.LiveFeed
+	ChatFeed        domain.ChatFeed
 	Subscription    domain.PushSubscriptionRepository
 	PushSender      domain.PushSender // nil without notifications
 	Broadcast       domain.BroadcastRepository
@@ -97,6 +99,7 @@ type Services struct {
 	LiveMatchDomain      *domainservice.LiveMatchDomainService
 	NotificationDomain   *domainservice.NotificationDomainService
 	BroadcastDomain      *domainservice.BroadcastDomainService
+	ChatDomain           *domainservice.ChatDomainService
 }
 
 // Handlers contains HTTP adapters (driving adapters).
@@ -115,6 +118,7 @@ type Handlers struct {
 	LiveMatch    *handler.LiveMatchHandler
 	Notification *handler.NotificationHandler
 	Broadcast    *handler.BroadcastHandler
+	Chat         *handler.ChatHandler
 }
 
 // NewServer creates and configures a new server instance with middleware and security settings.
@@ -170,6 +174,7 @@ func NewServer() *Server {
 		JWTSecret: jwtSecret,
 		Web:       web,
 		liveFeed:  live.NewHub(),
+		chatFeed:  live.NewChatHub(),
 	}
 }
 
@@ -186,10 +191,14 @@ func (s *Server) SetupRouter() {
 	}
 	repositories := initializeRepositories(db, s.JWTSecret, verifier)
 	repositories.LiveFeed = s.liveFeed
+	repositories.ChatFeed = s.chatFeed
 	repositories.PushSender = newPushSender(s.Web)
 	repositories.VideoServer = newVideoServer()
 	services := initializeServices(repositories)
-	s.sweep = services.BroadcastDomain.Sweep
+	s.sweep = func(ctx context.Context) {
+		services.ChatDomain.Sweep(ctx)
+		services.BroadcastDomain.Sweep(ctx)
+	}
 	handlers := initializeHandlers(services, s.Web)
 
 	// Configurar las rutas
@@ -206,6 +215,7 @@ func (s *Server) Start() {
 	// Configurar el servidor HTTP con tiempos de espera para seguridad
 	server := createHTTPServer(s.Port, s.Router)
 	server.RegisterOnShutdown(s.liveFeed.Close)
+	server.RegisterOnShutdown(s.chatFeed.Close)
 
 	sweeping, stopSweeping := context.WithCancel(context.Background())
 	defer stopSweeping()
@@ -277,6 +287,7 @@ func initializeServices(repos *Repositories) *Services {
 		LiveMatchDomain:      liveMatchDomainService,
 		NotificationDomain:   notificationDomainService,
 		BroadcastDomain:      domainservice.NewBroadcastDomainService(repos.Match, repos.Broadcast, repos.VideoServer, liveMatchDomainService),
+		ChatDomain:           domainservice.NewChatDomainService(repos.Match, repos.ChatFeed),
 	}
 }
 
@@ -296,6 +307,7 @@ func initializeHandlers(services *Services, web config.Web) *Handlers {
 		LiveMatch:    handler.NewLiveMatchHandler(services.LiveMatchDomain),
 		Notification: handler.NewNotificationHandler(services.NotificationDomain),
 		Broadcast:    handler.NewBroadcastHandler(services.BroadcastDomain),
+		Chat:         handler.NewChatHandler(services.ChatDomain),
 		Statistics:   handler.NewStatisticsHandler(services.StatisticsDomain),
 	}
 }
@@ -318,6 +330,7 @@ func initializeRoutes(r *gin.Engine, handlers *Handlers, services *Services) {
 	router.InitializeMatchRoutes(r, handlers.Match, authService)
 	router.InitializeLiveMatchRoutes(r, handlers.LiveMatch, authService)
 	router.InitializeBroadcastRoutes(r, handlers.Broadcast, authService)
+	router.InitializeChatRoutes(r, handlers.Chat, authService)
 	router.InitializeNotificationRoutes(r, handlers.Notification)
 	router.InitializeStatisticsRoutes(r, handlers.Statistics)
 }
