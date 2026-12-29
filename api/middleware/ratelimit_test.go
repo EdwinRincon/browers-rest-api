@@ -14,7 +14,7 @@ const websiteSecret = "0123456789abcdef0123456789abcdef"
 func newLimitedRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(WebsiteVisitorMiddleware([]byte(websiteSecret)), RateLimitMiddleware())
+	r.Use(WebsiteVisitorMiddleware([]byte(websiteSecret), ""), RateLimitMiddleware())
 	answer := func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) }
 	r.POST("/api/auth/login/begin", answer)
 	r.GET("/api/club", answer)
@@ -86,10 +86,37 @@ func TestVisitorAddressNeedsTheSecret(t *testing.T) {
 	}
 
 	unconfigured := gin.New()
-	unconfigured.Use(WebsiteVisitorMiddleware(nil))
+	unconfigured.Use(WebsiteVisitorMiddleware(nil, ""))
 	unconfigured.GET("/", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
 	if got := send(unconfigured, http.MethodGet, "/", "203.0.113.1", "", "198.51.100.1").Body.String(); got != "203.0.113.1" {
 		t.Errorf("without a configured secret: client = %s, want the sender", got)
+	}
+}
+
+func TestAddressBehindTheNetworkOfTheHost(t *testing.T) {
+	const header = "CF-Connecting-IP"
+	r := gin.New()
+	r.TrustedPlatform = header
+	r.Use(WebsiteVisitorMiddleware([]byte(websiteSecret), header))
+	r.GET("/", func(c *gin.Context) { c.String(http.StatusOK, c.ClientIP()) })
+
+	for name, tt := range map[string]struct {
+		headers map[string]string
+		want    string
+	}{
+		"browser":            {map[string]string{header: "203.0.113.7", "X-Forwarded-For": "1.1.1.1"}, "203.0.113.7"},
+		"website":            {map[string]string{header: "198.51.100.1", websiteSecretHeader: websiteSecret, visitorIPHeader: "203.0.113.9"}, "203.0.113.9"},
+		"without the secret": {map[string]string{header: "203.0.113.7", visitorIPHeader: "203.0.113.9"}, "203.0.113.7"},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		for key, value := range tt.headers {
+			request.Header.Set(key, value)
+		}
+		response := httptest.NewRecorder()
+		r.ServeHTTP(response, request)
+		if got := response.Body.String(); got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
 	}
 }
 

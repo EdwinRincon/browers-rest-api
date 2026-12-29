@@ -139,6 +139,9 @@ func NewServer() *Server {
 		os.Exit(1)
 	}
 
+	clientIPHeader := config.GetClientIPHeader()
+	r.TrustedPlatform = clientIPHeader
+
 	websiteSecret, err := config.GetWebsiteSecret()
 	if err != nil {
 		slog.Error("Failed to read the website secret", "error", err)
@@ -148,9 +151,13 @@ func NewServer() *Server {
 		slog.Warn("WEBSITE_SECRET_FILE is not set: every visitor of the website shares the same request limit")
 	}
 
+	// Before the middleware, because the host asks every few seconds. It does not check the
+	// database: a restart would not fix it, and would end the chats
+	r.GET("/health", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
 	// The order matters: the logger must see the result of every later middleware
 	r.Use(
-		middleware.WebsiteVisitorMiddleware(websiteSecret),
+		middleware.WebsiteVisitorMiddleware(websiteSecret, clientIPHeader),
 		middleware.StructuredLogger(),
 		middleware.RecoveryMiddleware(),
 		middleware.SecurityHeadersMiddleware(),

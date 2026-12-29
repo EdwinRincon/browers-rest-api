@@ -19,12 +19,14 @@ COPY cmd/      ./cmd/
 COPY api/      ./api/
 COPY adapter/  ./adapter/
 COPY config/   ./config/
-COPY docs/     ./docs/
 COPY helper/   ./helper/
 COPY pkg/      ./pkg/
 COPY server/   ./server/
 COPY domain/   ./domain/
 COPY internal/ ./internal/
+
+# docs/ is not in the repository, but the server package imports it
+RUN go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g server/server.go --output docs
 
 
 ENV CGO_ENABLED=0
@@ -37,8 +39,9 @@ RUN GOOS=linux GOARCH="$TARGETARCH" go build -ldflags="-s -w" -o /app/app ./cmd/
 # =========================
 FROM --platform=$BUILDPLATFORM alpine:3.25
 
+# Render lets only the group 1000 read the secret files
 RUN apk add --no-cache ca-certificates tzdata && \
-    addgroup -S appgroup && adduser -S appuser -G appgroup
+    addgroup -S -g 1000 appgroup && adduser -S appuser -G appgroup
 
 COPY --from=builder /app/app /usr/local/bin/app
 

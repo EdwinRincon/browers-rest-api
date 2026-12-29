@@ -1,0 +1,29 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# The secret files are not here. Add them in the dashboard, under Environment.
+services:
+  - type: web
+    name: browersfc-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    buildFilter:
+      ignoredPaths:
+        - "**/*.md"
+        - .github/**
+    envVars:
+      - key: WEB_ORIGIN
+        sync: false # Asked for in the dashboard
+      - key: DB_URL_FILE
+        value: /etc/secrets/db_url.txt
+      - key: JWT_SECRET_FILE
+        value: /etc/secrets/jwt_secret.txt
+      - key: WEBSITE_SECRET_FILE
+        value: /etc/secrets/website_secret.txt
+      - key: VAPID_PRIVATE_KEY_FILE
+        value: /etc/secrets/vapid_private_key.txt
+      # Render receives all the traffic through Cloudflare, which writes this header
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP

@@ -20,8 +20,9 @@ const (
 // that the limits and the logs see the person behind each request. Only the website knows the
 // secret. Without one, or with a wrong one, the headers have no effect.
 //
-// Register it first: everything that uses the IP address must run after it.
-func WebsiteVisitorMiddleware(secret []byte) gin.HandlerFunc {
+// clientIPHeader is the one that holds the address of each client, if there is one. Register the
+// middleware first: everything that uses the IP address must run after it.
+func WebsiteVisitorMiddleware(secret []byte, clientIPHeader string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.Request.Header
 		sent := header.Get(websiteSecretHeader)
@@ -38,6 +39,7 @@ func WebsiteVisitorMiddleware(secret []byte) gin.HandlerFunc {
 			// They describe the way to the website, not to its visitor
 			header.Del("X-Forwarded-For")
 			header.Del("X-Real-IP")
+			header.Del(clientIPHeader)
 		}
 		c.Next()
 	}

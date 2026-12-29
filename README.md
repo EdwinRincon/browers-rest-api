@@ -49,6 +49,7 @@ The API listens on `http://localhost:5050` and, in development, serves its docum
 | `CLOUDFLARE_REALTIME_SECRET_FILE` | No | File that holds the secret of an application of Cloudflare Realtime, which delivers the cameras. Without it, there are none |
 | `CLOUDFLARE_REALTIME_APP_ID` | With the secret | ID of that application |
 | `WEB_ORIGIN`      | Yes      | Scheme and host of the website. Passkeys belong to its domain               |
+| `CLIENT_IP_HEADER` | No | Header in which the network in front of the API writes the address of each client, such as `CF-Connecting-IP`. Only if clients cannot reach the API in any other way |
 | `PORT`            | No       | Port of the server, `5050` by default                                       |
 | `GIN_MODE`        | No       | `debug` for local development. Any other value uses the production settings |
 | `LOG_LEVEL`       | No       | `DEBUG`, `INFO`, `WARN` or `ERROR`                                          |
@@ -101,7 +102,9 @@ TEST_DATABASE_URL='postgresql://postgres:test@localhost:5432/postgres?sslmode=di
 
 ## Deployment
 
-`docker compose up -d --build` starts the API behind nginx. It needs the generated Swagger docs, `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS. Run a single instance: the live scores and the chat are in memory.
+[render.yaml](render.yaml) describes the service for [Render](https://render.com/docs/infrastructure-as-code): it deploys `main` when its checks pass. The secret files go in the dashboard. With an external database, connect with `sslmode=verify-full` and the certificate of the provider in `sslrootcert`. `GET /health` tells whether the server is running.
+
+`docker compose up -d --build` starts the API behind nginx. It needs `WEB_ORIGIN` in `.env`, the files `db_url.txt`, `jwt_secret.txt`, `website_secret.txt` and `vapid_private_key.txt` in `secrets/`, and a PostgreSQL server. Serve it over HTTPS. Run a single instance: the live scores and the chat are in memory.
 
 ## Security
 
