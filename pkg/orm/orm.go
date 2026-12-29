@@ -74,8 +74,9 @@ func openGormConnection(sqlDB *sql.DB) (*gorm.DB, error) {
 }
 
 func configureConnectionPool(sqlDB *sql.DB) {
-	sqlDB.SetMaxOpenConns(10)
-	sqlDB.SetMaxIdleConns(5)
+	// The free plan of Supabase allows 15, and a deploy runs two instances for a while
+	sqlDB.SetMaxOpenConns(5)
+	sqlDB.SetMaxIdleConns(2)
 	sqlDB.SetConnMaxLifetime(time.Hour)
 }
 
@@ -96,11 +97,28 @@ func leagueModels() []any {
 // Migrate creates or updates the database schema. A failure leaves it as it was.
 func Migrate(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.AutoMigrate(append(accountModels(), leagueModels()...)...); err != nil {
+		models := append(accountModels(), leagueModels()...)
+		if err := tx.AutoMigrate(models...); err != nil {
 			return fmt.Errorf("error migrating the schema: %w", err)
 		}
-		return nil
+		return closeToOtherRoles(tx, models)
 	})
+}
+
+// closeToOtherRoles turns on row level security without any policy: only the owner of the
+// tables, which is the API, can use them. Hosts such as Supabase have other roles that anybody
+// on the internet can use.
+func closeToOtherRoles(tx *gorm.DB, models []any) error {
+	for _, value := range models {
+		statement := &gorm.Statement{DB: tx}
+		if err := statement.Parse(value); err != nil {
+			return fmt.Errorf("error reading a model: %w", err)
+		}
+		if err := tx.Exec("ALTER TABLE ? ENABLE ROW LEVEL SECURITY", clause.Table{Name: statement.Schema.Table}).Error; err != nil {
+			return fmt.Errorf("error protecting the table %s: %w", statement.Schema.Table, err)
+		}
+	}
+	return nil
 }
 
 // EnsureRoles creates the roles that accounts can have, unless they exist.

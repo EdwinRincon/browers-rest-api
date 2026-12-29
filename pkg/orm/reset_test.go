@@ -1,6 +1,7 @@
 package orm
 
 import (
+	"errors"
 	"net/url"
 	"os"
 	"testing"
@@ -80,6 +81,41 @@ func TestResetDeletesTheLeagueDataAndKeepsTheAccounts(t *testing.T) {
 		}
 	}
 }
+
+func TestOtherRolesCannotReadTheTables(t *testing.T) {
+	db := newTestDB(t)
+	if err := errors.Join(Migrate(db), EnsureRoles(db)); err != nil {
+		t.Fatal(err)
+	}
+	var open []string
+	if err := db.Raw("SELECT relname FROM pg_class WHERE relnamespace = current_schema()::regnamespace AND relkind = 'r' AND NOT relrowsecurity").Scan(&open).Error; err != nil || len(open) > 0 {
+		t.Errorf("tables without protection: %v, %v", open, err)
+	}
+
+	// Even a role with permission on the table, as the ones of Supabase had
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var schema string
+		var owner, stranger int64
+		err := errors.Join(
+			tx.Raw("SELECT current_schema()").Scan(&schema).Error,
+			tx.Exec("CREATE ROLE stranger_"+schema).Error,
+			tx.Exec("GRANT USAGE ON SCHEMA "+schema+" TO stranger_"+schema).Error,
+			tx.Exec("GRANT SELECT ON roles TO stranger_"+schema).Error,
+			tx.Table("roles").Count(&owner).Error,
+			tx.Exec("SET LOCAL ROLE stranger_"+schema).Error,
+			tx.Table("roles").Count(&stranger).Error,
+		)
+		if err == nil && (owner == 0 || stranger != 0) {
+			t.Errorf("the owner sees %d rows and a stranger %d", owner, stranger)
+		}
+		return errors.Join(err, errRollback)
+	})
+	if !errors.Is(err, errRollback) || err.Error() != errRollback.Error() {
+		t.Error(err)
+	}
+}
+
+var errRollback = errors.New("rollback")
 
 func TestResetRefusesToRunOutsideDevelopment(t *testing.T) {
 	t.Setenv("GIN_MODE", "release")
